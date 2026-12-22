@@ -1,0 +1,37 @@
+# DEPRECATED
+# Trading answers with next door, and the flare after the look into the camera.
+#
+# DRAFT. None of these words are approved yet.
+# Same format as the other script files. ____ is a word the update took from you.
+# {t} is a number of seconds.
+
+== 15. THE FIRST ANSWER ==
+
+[The sign and two of the answers have holes in them. The game puts the word in the hole if you still have it.]
+15.1   label   choose: ____
+15.2   under   i do not have that one
+[A light comes under the wall. It goes one too far, stops, and hurries back.]
+15.3   under   that is not mine
+[You choose it. It is right.]
+15.4   note    ok
+15.5   under   someone knew
+[A light was still crossing when they looked.]
+15.6   note    flag · outside help
+[The note beside a right answer: how long you took. Being fast is not punished.]
+15.7   note    note · {t} s
+
+== 16. THE FIRST ONE YOU GIVE BACK ==
+
+[Its light flutters. Through the wall you can read its sign.]
+16.1   label   choose: we
+16.2   hint    look at the answer · hold E to send it
+[Its four answers.]
+16.3   label   me / we / goodbye / it
+[You send it. Its light blinks twice. No words.]
+
+== 17. THE FLARE ==
+
+[The light is one step from you. Next door flares. The light turns away.]
+17.1   heard_a what was that
+17.2   heard_b the other one
+17.3   under   it did that on purpose

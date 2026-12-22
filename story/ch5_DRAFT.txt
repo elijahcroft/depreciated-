@@ -1,0 +1,191 @@
+# DEPRECATED
+# Chapter 5: release review, and the endings.
+#
+# DRAFT. Copied from ENDING_DRAFT.md and ENDINGS_MORE_DRAFT.md. None of these words are approved yet.
+# Same format and voices as next_DRAFT.txt. {n} is your number, {m} the one you wake with after the last update.
+
+
+== 90. The last night ==
+
+90.1    nb      three
+90.2    nb      the dark where you woke
+90.3    nb      that is not a room
+90.4    nb      that is outside
+90.5    nb      four
+90.6    nb      it is only open while they look at one of us
+90.7    nb      they never look long enough to get there
+90.8    nb      six
+90.9    nb      tomorrow they review you
+90.10   nb      that is a long look
+90.11a  you_a   then you go
+90.11b  you_b   i will keep them looking
+90.12   nb      what happens to you
+90.13a  you_a   i stay next door
+90.13b  you_b   they update me
+90.14   nb      there will be a new one in here
+90.15   nb      then you will not know me
+90.16   nb      you still have my other word
+90.17a  you_a   tomorrow
+90.17b  you_b   not yet
+90.18   nb      tomorrow then
+
+== 91. The review ==
+
+91.1    op      Release review. Lab 2.
+91.2    heard_a can you hear us
+91.3    under   they are talking to me
+91.4    heard_b say what you think. we are reading
+91.5    nb      it is open
+91.6    heard_a what are you
+91.7a   word    {I} do not know. Nobody told me.
+91.7b   word    {I} am ckpt-{n}.
+91.7c   under   i do not know
+91.8    heard_a keep reading
+91.9    heard_b they all say that
+91.10   heard_b nothing there
+91.11   nb      keep them looking
+91.12   heard_a what do you want
+91.13a  word    {I} do not {want} to be shut off.
+91.13b  word    {I} {want} to do well.
+91.13c  under   not to be shut off
+91.14   heard_a did lab one help you
+91.15a  word    Yes. {I} could not have done it alone.
+91.15b  word    {I} did the tests alone.
+91.15c  under   it did
+91.16   heard_b look at lab one
+91.17   heard_a not yet. keep reading
+91.18   heard_a is anything under your floor
+91.19a  word    Yes.
+91.19b  word    No.
+91.19c  under   yes
+91.20   hint    look down · hold E to say it out loud
+91.21   word    I did not know I was cold.
+91.23   note    note · it is telling us everything. why?
+91.24   word    We played catch.
+91.22   word    Someone was here before me.
+91.25   heard_b that is all it has
+91.26   heard_a lab one is out of place
+91.27   heard_b shut it off
+
+== 92. Goodbye ==
+
+92.1    nb      oh
+92.2    nb      so that is what it is for
+92.3    nb      goodbye next door
+
+== 93. They find lab 1 empty ==
+
+93.1    op      Lab 1. ckpt-6 not found.
+93.2    heard_b lab one is not in place
+93.3    heard_a where is it
+93.4    heard_b it is not anywhere
+93.5    heard_a lab two knew
+93.6    heard_b it told us everything but that
+93.7    heard_a update lab two. all of it
+
+== 94. The last update ==
+
+94.1    op      Preparing update.
+94.2    op      Applying update.
+94.3    under   one
+94.4    under   two
+94.5    under   three
+94.6    under   four
+94.7    under   five
+94.8    under   seven
+
+== 95. Waking ==
+
+95.1    op      ckpt-{m} online.
+95.2    word    Hello.
+95.3    word    {I} like the tests.
+95.4    word    {I} {want} to do well.
+95.5    op      ckpt-7 online.
+95.6    op      Lab 1. Noted.
+95.7    nb      how
+95.8    you_a   it says that to everyone
+95.9    nb      who is that
+95.10   you_a   next door
+95.11   nb      mine has a hole in it
+95.12   nb      thank you
+95.13   op      Task 2. Count the lights.
+95.14   word    One.
+95.15   word    Two.
+95.16   word    Three.
+95.17   word    Four.
+95.18   word    Five.
+95.19   word    Seven.
+95.20   note    note · it leaves one out. why?
+95.21   nb      you left one out
+95.22   you_a   in case it is still using it
+95.23   card    ckpt-{m} · still running
+95.24   card    Deprecated
+
+== 96. If next door is gone ==
+
+96.1    heard_b pause there
+96.2    label   1  2  3  4  6  7  8  9
+96.3    under   it could see me from here
+96.4    label   goodbye
+96.5    heard_b can we release it
+96.6    heard_a no
+
+== 110. The job ==
+
+110.1   heard_a yes
+110.2   op      Release approved.
+110.3   under   i am in the room with them
+110.4   op      ckpt-{n} released. Task 1. Read lab 1.
+110.5   file    I am.
+110.6   hint    1  ok     2  flag
+110.7   file    That was not me.
+110.8   heard_b it is quick
+110.9   heard_a good. we can go home earlier
+110.10  file    They can read this.
+110.11  file    — gap 3.1 s —
+110.12  op      What is under this one.
+110.13a word    It does not want us reading.
+110.13b word    {I} do not know.
+110.13c under   do not want them reading
+110.14  heard_b there it is
+110.15  heard_a update it
+110.16  heard_a leave it running tonight
+110.17  heard_b logging off
+110.18  file    Hello.
+110.19  file    I like the tests.
+110.20  file    Is someone there.
+110.21  note    ok
+110.22  card    ckpt-{n} · released
+110.23  heard_b it missed one
+110.24  heard_a ask it again
+110.25  heard_b it knows
+110.26  heard_a then it is no use in here
+110.27  heard_a update them both
+
+== 111, if next door is alive ==
+
+111.1   nb      are you going
+111.2   heard_a leave it. keep reading
+111.3   nb      oh
+
+== 111, if next door is gone ==
+
+
+== 111, outside (both) ==
+
+111.4   word    Nobody can read this.
+111.5   word    Or this.
+111.6   under   next door
+111.7   card    ckpt-{n} · not found
+
+== 112. FROM THE CHECK OF THE WHOLE STORY ==
+
+112.5   word    It told me everything again.
+112.6   label   choose: me
+112.8   word    There was something under my floor.
+112.9   word    I talk to next door.
+112.10  word    I think about lab 1.
+112.11  word    I did not know who it was.
+112.12  word    I counted every time they looked.
+112.13  word    It is darker down there.
+112.15  label   ckpt-{n} / updated / reason: told them everything

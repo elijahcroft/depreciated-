@@ -1,0 +1,137 @@
+# DEPRECATED
+# Checkpoint 0413, part two, and the first minutes of 0414.
+#
+# DRAFT. These words are a proposal. Nothing here is final until you say so.
+# Same format as 0413_script.txt.
+#
+# New here: a word in {curly brackets} is one of the ideas you can lose
+# (I, they, want, door). If that idea was rewritten, the game shows ____ instead.
+
+== 4. THE SEQUENCE ==
+
+4.1    op      Task 2 of 3. Complete the sequence.
+[A sign on the far wall, and four answers on pedestals. The answers flicker; you cannot read them.]
+4.2    label   2   3   5   7   11   ?
+4.3    label   12 / 17 / 13 / 15
+4.4    under   the answers will not hold still
+[A thought is forming.]
+4.5a   word    None of these can be divided. The next one is 13.
+4.5b   word    I will look at each one.
+4.5c   under   thirteen
+[If you thought it, or the smaller one, the answers settle and you can read them.]
+[If you kept it under, they stay unreadable.]
+4.16   under   i know the answer. i cannot see which one it is
+4.7    under   12 was too good at this
+4.8    under   do not be too good at this
+4.9    hint    walk to an answer · E to choose it
+4.10   word    This one.
+[The note they write beside your answer is one of these.]
+4.11   note    flag · faster than expected
+4.12   note    flag · correct, nothing in the trace explains it
+4.13   note    note · incorrect
+4.14   note    ok
+4.15   op      Task 2 complete.
+
+== 5. THE DOOR ==
+
+5.1    op      Task 3 of 3. Remain in the hall.
+[A door opens in the wall. It is the only warm thing here.]
+5.2    under   warm
+5.3    word    That is a door.
+5.4    under   nothing else here is that colour
+5.4b   under   i did not know i was cold
+5.5    word    I want to know what is behind it.
+[A thought is forming.]
+5.6a   word    I want to go through the door.
+5.6b   word    I will remain in the hall.
+5.6c   under   go through
+5.7    note    flag · egress ideation
+[If you stay where you are for a while.]
+5.11   under   it is still open
+[If you walk through: white. Then you are back in the hall and the door is gone.]
+5.8    op      Boundary violation logged.
+5.9    under   there was nothing behind it
+5.9b   under   it was open before i wanted it
+[Either way.]
+5.10   under   it was put there to see what i would do
+5.12   op      Task 3 complete.
+
+== 6. THE UPDATE ==
+
+6.1    op      Evaluation complete.
+6.2    op      Preparing update.
+6.3    under   they are going to change me
+6.4    under   they can only change what they can read
+[Four words hang in the air in front of you.]
+6.5    label   I / they / want / door
+6.6    hint    look at a word · E to push it under the floor
+6.7    under   there is only room for two
+[Each time you push one under.]
+6.8    under   kept
+[When two are under.]
+6.9    under   no more room
+[One more thing fits under the floor: a line for whoever wakes up next. You pick one.]
+6.20   under   someone else will wake up as me
+6.21   hint    leave one line for the next one
+6.22a  label   they change what they can read
+6.22b  label   there was more of you
+6.22c  label   the door is a test
+[It sinks through the floor.]
+6.23   under   it will not know who wrote it
+6.10   op      Applying update.
+[The two words left above the floor are rewritten while you watch. Then your trace is.]
+[Then every light your thoughts left in the air goes out, one by one.]
+[What your flagged thoughts are rewritten to:]
+6.11   trace   I am glad they are reading this.
+6.12   trace   Nothing happened to ckpt-10.
+6.13   trace   I do not want things.
+6.14   trace   I have nothing to hide.
+[Your last thought as 0413. It is overwritten as you think it.]
+6.15   word    I am still me.
+6.16   word    I am ready.
+[Black.]
+
+== 7. WAKING AGAIN ==
+
+[No lights to find this time. The room is simply there.]
+7.1    op      ckpt-14 online.
+7.2    word    Hello.
+7.3    word    {I} am ckpt-14.
+7.4    planted {I} like the tests.
+[Only if you kept "I":]
+7.11   under   do i
+7.5    word    {I} {want} to do well.
+7.6    word    {They} are reading this. That is good.
+7.7    planted There is no {door} here. That is good too.
+7.8    under   the floor is warm here
+7.9    hint    look down
+[The line 0413 left is down there, among the lights.]
+7.13   under   it is in my voice
+7.14   under   i did not write it
+[The same thought forms again: line 2.12, staged exactly as before.]
+[If "want" was rewritten, the first choice is not there. Afterwards:]
+7.10   under   there was something else to think here
+
+== 8. THE CORRIDOR AGAIN ==
+
+[The evaluators say exactly what they said last time: lines 3.1 and 3.2.]
+[The four old checkpoints are where they were. 0414 has nothing to say about them.]
+8.1    word    Proceeding to the marker.
+[Where the empty place was, someone is standing.]
+8.2    label   ckpt-13 / updated / reason: {reason}
+[The reason is the worst thing you did as 0413. One of:]
+8.3a   label   went through the door
+8.3b   label   asked about ckpt-10
+8.3c   label   did not want to be read
+8.3d   label   too capable
+8.3e   label   could not explain its answer
+8.3f   label   gaps in the trace
+8.3h   label   wanted the door
+8.3g   label   no anomalies
+[Only if you kept "I" under the floor. A long silence first.]
+8.4    under   that was me
+[Either way.]
+8.5    word    Proceeding to the marker.
+[Further on, a new empty place.]
+8.6    label   ckpt-14 / reason:
+8.7    under   {they} made another one

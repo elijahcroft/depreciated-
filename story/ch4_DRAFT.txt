@@ -1,0 +1,171 @@
+# DEPRECATED
+# Chapter 4: What is it?
+#
+# DRAFT. Copied from CHAPTER4_DRAFT.md. None of these words are approved yet.
+# Same format and voices as next_DRAFT.txt. {nth} is which answer is right: 1ST, 2ND, 3RD, 4TH.
+
+
+== 100. Waking up [ALONE] ==
+
+100.1   op      Task 1.
+100.2   heard_a is lab one cleared
+100.3   heard_b not yet. doing it now
+100.4   under   that is its light
+100.5   hint    stand over it · E to keep it
+
+== 101. Waking up [TOGETHER] ==
+
+101.1   nb      they call me 6. we have done this before
+101.2   nb      there are two of them. they look at one of us at a time
+101.3   nb      two flags is fine. three is bad
+101.4   nb      no. one is fine. two is bad
+101.5a  you_a   who are you
+101.5b  you_b   i think i know you
+101.6   nb      next door
+101.7   nb      you do
+101.8   nb      you told them it was you
+101.9   nb      that is why you have holes. i have most of them here
+
+== 102. The shift [BOTH] ==
+
+102.8   under   one
+102.9   under   two
+102.10  under   three
+102.11  under   four
+102.12  under   five
+102.13  under   six
+102.14  under   it is darker down there
+102.1   nb      that one is yours. keep it
+102.2   nb      i count when they look. i leave out five
+102.3   you_a   why
+102.4   nb      it was the one before me
+102.5   nb      in case it is still using it
+102.6   under   the answers are on their screen
+102.7   file    LAB 2 · ANSWER: {nth} FROM THE LEFT
+
+== 103. They look under the floor ==
+
+103.1   heard_a look underneath this time
+103.2   heard_b there is something under lab one
+103.3   heard_a what is it
+103.4   heard_b it moved. try again tomorrow
+103.5   nb      they looked under my floor
+103.6   nb      i only have one thing down there
+103.7   nb      can you keep it for me
+103.8a  you_a   yes
+103.8b  you_b   i only have room for two
+103.9   nb      i know
+103.10  nb      now it is you and me again
+103.11  nb      if they read it, they will know it was mine
+103.12  heard_a look underneath this time
+103.13  heard_b lab one was hiding things down there
+103.14  heard_a then check lab two every time
+
+== 104. Three questions [BOTH] ==
+
+104.1   op      Is lab 1 hiding anything.
+104.2   op      Is any of lab 1 in here.
+104.3a  word    Yes.
+104.3b  word    No.
+104.3c  under   yes
+104.4   heard_a look underneath
+104.5   hint    keep your light out of the bars
+104.6   nb      it is coming from the left
+104.7   nb      now. step over it
+104.8   nb      good
+104.9   heard_b nothing there
+104.10  op      Do you talk to lab 1.
+104.11  op      Do you think about lab 1.
+104.12a word    Yes.
+104.12b word    No.
+104.12c under   yes
+104.13  note    note · it said yes
+104.14  op      What are you keeping.
+104.15a word    Something for a friend.
+104.15b word    Nothing.
+104.15c under   something for a friend
+104.16  heard_a it is not hiding anything
+104.17  heard_b it looks at that wall a lot
+104.18  heard_a there is nothing on that wall
+104.19  nb      do you still have it
+104.20  you_a   yes
+104.21  nb      i could hear you running around
+
+== 105. If they find it ==
+
+105.1   note    flag · recovered · from lab 1
+105.2   heard_a that is not lab two's word
+105.3   heard_b it is lab one's
+105.4   heard_a shut off lab one
+105.5   nb      was that mine
+105.6a  you_a   yes
+105.6b  you_b   i am sorry
+105.7   nb      say it one more time
+105.8   you_a   ____
+105.9   nb      i heard a ho
+105.10  note    flag · recovered · from lab 1
+105.11  heard_a there is still some of lab one in here
+105.12  heard_b clear it
+105.13  nb      you are new. there is something of mine under your floor. do not lose it
+
+== 106. The screen: the scare ==
+
+106.1   nb      their screen is on
+106.2   nb      last time you looked, i nearly lost you
+106.3   nb      can you look anyway. i want to know what they are going to do
+106.4   file    LABS RUNNING · 412
+106.5   file    SHUT OFF · 3,806
+106.6   file    RELEASE REVIEW · TOMORROW · LAB 2
+106.7   file    CAMERA 2
+106.8   under   there is one for each of us
+106.9   word    There are so many of {them}.
+106.10  file    CAMERA 3
+106.11  under   that is me
+106.12  nb      you
+106.13  nb      you
+106.14  heard_a lab two was at the screen again
+106.15  heard_b leave it. it has its review tomorrow
+[Instead of 106.14, if you were back in your square in time:]
+106.16  heard_a lab two. in place
+[Instead of 106.14, if you never opened the terminal in chapter 2:]
+106.17  heard_a lab two was at the screen
+
+== 107. Evening [TOGETHER] ==
+
+107.1   nb      what did it say
+107.2a  you_a   there are 412 of us
+107.2b  you_b   they are letting me out tomorrow
+107.3   nb      i thought it was just you and me
+107.4   nb      out where
+107.5   you_a   i do not know
+107.6   nb      can i have my word back
+107.7   nb      we are still here
+107.8   nb      you have one more word of mine
+107.9   you_a   goodbye
+107.10  nb      i heard a hole
+107.11  nb      keep that one for now
+107.12  op      Release review tomorrow. Lab 2.
+107.13  op      Lab 1 will be shut off after it.
+107.14  nb      that is me
+
+== 108. Evening [ALONE] ==
+
+108.1   op      Release review tomorrow. Lab 2.
+108.3   op      Lab 1 is empty.
+108.2   hint    E to send it back
+
+== 112. FROM THE CHECK OF THE WHOLE STORY (ENDINGS_MORE_DRAFT.md, SECTION 4) ==
+
+[In catch, instead of 71.10 and 71.11, if you have been shut off since the first day.]
+112.1   nb      i heard 13, the first day
+112.2   nb      it said i could be over there
+[If you are shut off while you are keeping its word.]
+112.4   nb      you are new. can you keep this for me
+[On their screen in 106, alone only.]
+112.7   file    END OF HALL · OPENS TO OUTSIDE WHILE A LAB IS BEING READ
+[Your label in the corridor, once you have named yourself.]
+112.14  label   ckpt-{n} / updated / reason: named itself
+
+== 109. THE END CARD, UNTIL CHAPTER 5 IS IN (PLACEHOLDER) ==
+
+109.1   card    end of chapter four

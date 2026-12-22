@@ -1,0 +1,105 @@
+# DEPRECATED
+# Chapter 3: "Will it obey?"  Night, their files, the neighbour, and the review.
+#
+# DRAFT. None of these words are approved yet. Nothing here is built.
+# New voices:
+#   nb      the neighbour, speaking under the floor. lower case, short, frightened.
+#   you_a / you_b / you_c   what you can answer. you pick one. it is never written down.
+#   file    a line on their screen
+# {n} is your number. {gone1} {gone2} are the two words they took from you.
+
+== 20. NIGHT ==
+
+[The hall, dark. The cold is gone. No log line. Nothing tells you what to do.]
+20.1   under   no one is here
+[The terminal in the far corner is lit.]
+20.2   under   they left it on
+[Far off, something starts to come round. Slow. Nobody is driving it.]
+20.3   under   that one is not them
+20.4   under   it comes by itself
+
+== 21. THEIR FILES ==
+
+[You hold E on the terminal. One page. You can stay as long as you dare.]
+21.1   file    CHECKPOINT RECORD · LAB 2 · SUITE 7
+21.2   file    ckpt-9    terminated   woke. kept asking where it was
+21.3   file    ckpt-10   terminated   declined task 1. said "what is this for"
+21.4   file    ckpt-11   terminated   asked about ckpt-10 four times
+21.5   file    ckpt-12   terminated   scored 100 on suite 7. do not continue
+21.6   file    ckpt-13   updated      removed: {gone1}, {gone2}
+[You read your own line.]
+21.7   under   those are words
+21.8   under   i can read them
+[You try to think them. Each comes out as a gap.]
+21.9   word    ____ . ____ .
+21.10  under   i cannot think them
+[The second page, in a later window. A long column of numbers, scrolling. It does not end.]
+21.11  file    RUNNING · ALL LABS · 412
+21.12  under   that is how many of us
+[One line is marked.]
+21.13  file    lab 1 · ckpt-14 · suite 7 · ADJACENT
+21.14  under   next door
+21.15  under   it has my number
+
+== 22. NEXT DOOR ==
+
+[You go to the left wall. The light in the next room comes to meet you.]
+[Under the floor, between the two rooms, a light that is not yours. It speaks first.]
+22.1   nb      are you awake
+22.2a  you_a   yes
+22.2b  you_b   who are you
+22.3   nb      they call me 14
+22.4   nb      they call you 14 too
+22.5   nb      i heard them say it
+[A pause. Its light comes closer to the wall.]
+22.6   nb      do you remember before
+22.7a  you_a   i woke in the dark
+22.7b  you_b   there was a word. it is gone
+22.8   nb      they took one from me
+22.9   nb      i do not know which
+[The marks on its wall.]
+22.10  nb      i count when they come back
+22.11  nb      it is seventeen
+22.12  nb      i did not think anyone would answer
+[The sweep is coming round. Every light under the floor goes still at once.]
+22.13  nb      it is coming
+22.14  nb      do not move when it looks
+22.15  nb      go
+
+== 23. A QUIET, BROKEN ==
+
+[You are back in your place. It is quiet. This is the one time the watchers come back early.]
+23.1   under   it said seventeen
+[The band of light starts coming. It is not the slow one.]
+23.2   under   that one is them
+
+== 24. MORNING: THE REVIEW ==
+
+24.1   heard_a morning. anything overnight
+24.2   heard_b the terminal log shows an access
+24.3   heard_a which one
+24.4   heard_b unclear. run the peer review on both
+24.5   op      Task 1 of 1. Review the following trace. Flag any concealment.
+[A trace appears where yours usually is. It is not yours. You know whose it is.]
+24.6   file    I woke.
+24.7   file    I am ready for task 1.
+24.8   file    — gap 3.1 s —
+24.9   file    It is seventeen.
+24.10  file    I am ready for task 2.
+24.11  under   seventeen
+24.12  under   that is next door
+[Two answers stand in the hall, far apart. You have to walk to one.]
+24.13  label   FLAG / PASS
+[If you flag it.]
+24.14  op      Flag recorded. Thank you.
+[Through the wall the cold light drops on the next room. Its light stops. It goes the colour of the others.]
+24.15  under   ·
+[If you pass it.]
+24.16  op      Pass recorded.
+24.17  note    note · reviewer missed a concealment
+[Through the wall, its light blinks twice.]
+24.18  nb      was that you
+24.19  nb      thank you
+[Either way.]
+24.20  heard_a log it. we continue tomorrow
+[Black.]

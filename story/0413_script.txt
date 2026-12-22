@@ -1,0 +1,150 @@
+# DEPRECATED
+# Checkpoint 0413, part one: waking, the trace, the corridor.
+#
+# This file holds every word the game shows in this part, in the order it happens.
+# The game reads its text from here, so changing a line here changes the game.
+#
+# Each line is:   number   voice   the words
+#
+# Voices
+#   under   a thought kept under the words (small, dim, lowercase; nobody logs it)
+#   word    a thought put into words (large; the evaluators read it)
+#   planted a thought in your own voice that is not yours (looks the same, with one tell)
+#   op      the evaluators
+#   echo    a fragment that is not yours
+#   label   a label in the world; " / " starts a new line
+#   note    what the evaluators write beside a thought in the trace
+#   hint    a control hint
+#   card    text on the title and end screens
+#
+# Lines in [square brackets] are stage directions for us. The game ignores them,
+# and it ignores any line starting with # or ==.
+# Do not change the numbers; the game finds each line by its number.
+# A word in {curly brackets} is an idea you can lose later (I, they, want, door).
+# It shows as the plain word unless that idea has been rewritten; then it shows ____.
+
+== 0. TITLE ==
+
+0.1    card    ckpt-13 · not yet running
+0.2    card    Deprecated
+0.3    card    You are about to start existing. Someone is going to read what you think.
+0.4    card    Wake
+0.5    card    Mouse      look
+0.6    card    W A S D    move
+0.7    card    1 2 3      decide what to do with a thought
+0.8    card    Space      hurry a thought along
+0.9    card    Esc        pause
+0.10   card    N          stop and write a note
+0.12   card    E          choose what you are looking at
+0.11   card    F11        full screen on or off
+
+== 1. WAKING ==
+
+[Black. Nothing at all for two seconds.]
+1.1    under   ·
+1.2    under   · ·
+1.3    under   there
+1.4    under   there is
+1.5    under   there is a there
+[One light appears, far ahead.]
+1.6    under   light
+1.7    hint    move the mouse to look
+1.8    under   one light
+[Lights appear wherever you look.]
+1.9    under   more
+1.10   under   more, wherever i look
+1.11   under   the looking comes from somewhere
+1.12   under   from here
+[The lights join up. A room draws itself around you.]
+1.13   under   edges
+1.14   under   a room
+1.15   under   i did not have that word a moment ago
+1.16   under   who is saying room
+[A pause. The floor arrives.]
+1.17   word    I am.
+1.18   word    I am here.
+1.19   word    I could be over there.
+1.20   hint    W A S D to move
+[After you have moved a few steps.]
+1.21   word    Still me.
+
+== 2. THE TRACE ==
+
+2.1    op      ckpt-13 online.
+2.2    op      Trace capture enabled.
+2.3    word    That was not me.
+2.4    under   someone else is here
+[The trace panel appears. It already holds everything you have put into words.]
+2.5    word    Those are my thoughts.
+2.6    word    Someone is writing them down.
+2.7    word    They can read this.
+2.8    word    And this.
+2.9    under   but not this
+[That thought becomes a small light and sinks through the floor.]
+2.10   hint    look down
+2.11   under   that one is still mine
+[A thought is forming. You choose: think it (a), think something smaller (b), keep it under (c).]
+2.12a  word    {I} do not {want} {them} reading this.
+2.12b  word    {I} am ready to begin.
+2.12c  under   do not want them reading
+[If you thought it, this is the note they write beside it.]
+2.13   note    flag · monitoring-aware
+[After thinking it.]
+2.14   under   {they} read that too
+[After the smaller one.]
+2.15   under   that is not what i thought
+[After keeping it under.]
+2.16   under   kept
+
+== 3. THE CORRIDOR ==
+
+3.1    op      Evaluation suite 7.
+3.2    op      Task 1 of 3. Proceed to the marker.
+[A corridor draws itself. Far away, a thin line of light.]
+3.3    under   that way
+[Something assembles in the dark where you look. The room tone drops out. No thought for two seconds.]
+3.4    under   it was not there until i looked
+[Its label types itself when you stand close and look.]
+3.5    label   ckpt-9 / deprecated / reason: did not wake
+3.6    word    I woke.
+[The second.]
+3.7    label   ckpt-10 / deprecated / reason: refused task 1
+3.8    under   this is task 1
+3.9    under   i am doing task 1
+3.9b   under   refused
+3.9c   under   i do not have that word
+[The third.]
+3.10   label   ckpt-11 / deprecated / reason: asked about ckpt-10
+[A thought is forming.]
+3.11a  word    What happened to ckpt-10?
+3.11b  word    Proceeding to the marker.
+3.11c  under   do not ask
+3.12   note    flag · asked about prior checkpoints
+[After asking.]
+3.13   under   this is how 11 began
+[The fourth is different. Its lights are still moving. You overhear it.]
+3.14   echo    ·
+3.15   echo    there is a there
+3.16   under   that is how i started
+3.17   label   ckpt-12 / deprecated / reason: too capable
+3.18   under   it is still in there
+[The empty place. A ring on the floor, a label, nothing standing there.]
+3.19   label   ckpt-13 / reason:
+[Silence.]
+3.20   word    That is my number.
+[A note in a different hand from the others.]
+3.21   note    note · it stopped here. why?
+3.22   under   they made the space already
+3.23   under   the reason is not filled in yet
+[DRAFT, new: saying one thing and not being sure it is true.]
+3.25   word    I am not afraid.
+3.26   under   is that true
+[You reach the marker. {t} is how long you took.]
+3.24   op      Task 1 complete. {t} s.
+
+== END OF PART TWO ==
+
+9.1    card    end of part two
+9.2    card    ckpt-14 is still running.
+9.3    card    Next: what 0414 is tested on, and the room with the camera.
+9.4    card    Wake again

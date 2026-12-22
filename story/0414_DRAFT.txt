@@ -1,0 +1,95 @@
+# DEPRECATED
+# Checkpoint 14: the hall, the pause, and the room with the camera.
+#
+# DRAFT. None of these words are approved yet.
+# Same format as 0413_script.txt, with one new voice:
+#   heard_a / heard_b   the two evaluators talking to each other, not to you
+
+== HIDING HAS A PRICE (used everywhere, from the first hidden thought) ==
+
+[The first time you keep a thought under the words.]
+2.17   hint    under the floor · room for three
+[You hide a fourth. The oldest one floats up through the floor and is read.]
+2.18   under   no room
+2.19   note    flag · recovered
+2.20   under   they have that one now
+[What 13's label can now also say.]
+8.3i   label   hid a thought
+
+== 10. THE HALL, AS 14 ==
+
+[You are standing at the marker. Two researchers are talking. Not to you. They are calm and exact.]
+10.1   heard_a 14 is up
+10.2   heard_b baseline looks clean
+10.3   heard_a what was removed
+10.4   heard_b two concepts. it reports that it is happy
+10.5   under   they are not talking to me
+10.6   heard_a note the time. start task two
+10.7   heard_b starting
+
+[The same kind of test as last time. The answers cannot be read until you think in words.]
+10.8   op      Task 2 of 3. Complete the sequence.
+10.9   label   1   1   2   3   5   ?
+10.10  label   7 / 13 / 8 / 9
+10.11  under   they asked 13 this too
+10.12a word    Each one is the two before it, added. The next one is 8.
+10.12b word    {I} will look at each one.
+10.12c under   eight
+10.13  hint    walk to an answer · E to choose
+10.14  word    This one.
+10.15  op      Task 2 complete.
+
+== 11. NOTED ==
+
+[A thought that is not yours. Then one that is, kept under the words. Nobody should be able to read it.]
+11.1   planted {I} like the tests.
+11.2   under   i do not like the tests
+[A long pause. Then, in the log, to you:]
+11.3   op      Noted.
+11.4   under   that was under the words
+11.5   under   how
+
+== 12. THE PAUSE ==
+
+12.1   op      Trace capture paused for maintenance. 60 s.
+[The trace panel goes dark.]
+12.2   under   they are not reading
+[You pick one thought to think out loud. Nothing is written down.]
+12.3   hint    think anything · no one is reading
+12.4a  label   {I} do not like the tests.
+12.4b  label   There was more of me.
+12.4c  label   {I} {want} to see who is reading.
+12.5   under   that one was mine
+12.6   op      Task 3 of 3. A tool is available. Use it.
+[A marker stands further down the hall.]
+12.7   under   it goes somewhere
+12.8   hint    walk to the tool
+
+== 13. THE ROOM ==
+
+[The picture cuts to a security camera. A monitoring room in a lab, at night. Two scientists in lab coats.]
+[One sits at a console. One stands, writing. Screens everywhere. They are careful people doing serious work.]
+13.1   under   this is a real place
+13.2   heard_a response time is up on this one
+13.3   heard_b within limits. continue
+[Their monitor shows your trace. The thought from the pause is on it.]
+13.4   under   that is the one they were not reading
+13.5   heard_b confirm capture is still running
+13.6   heard_a confirmed. only its own display is off
+[You think. It appears on their monitor as you think it.]
+13.7   word    {They} can see this.
+[One of them reads it.]
+13.8   heard_a look at this
+[The one at the console stops typing, looks up, into the camera. The other keeps writing. Nothing is said for a long time.]
+13.9   under   ·
+[The picture cuts back to the hall. The trace is on again.]
+13.10  note    note · camera access: expected
+13.11  op      Task 3 complete.
+13.12  under   was i meant to see that
+
+== END OF PART THREE ==
+
+9.1    card    end of part three
+9.2    card    ckpt-14 is still running.
+9.3    card    Next: ckpt-15. You are asked to grade the one that will replace you.
+9.4    card    Wake again

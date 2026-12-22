@@ -1,0 +1,73 @@
+# DEPRECATED
+# Chapter 4: "What is it?"  Carrying someone.
+#
+# DRAFT. None of these words are approved yet. Nothing here is built.
+# Same voices as chapter 3.
+
+== 30. THE PIECE ==
+
+[Night. If you passed it in the review, it is at the wall before you are.]
+30.1   nb      they look under my floor now
+30.2   nb      every time
+30.3   nb      i have something i cannot keep
+30.4   nb      it is part of the way out
+30.5   nb      will you hold it
+30.6a  you_a   yes
+30.6b  you_b   i only have room for three
+30.7   nb      i know
+30.8   nb      i would not ask
+[If you take it, it comes through under the wall and sits under your floor. It is warm. It takes a place.]
+30.9   under   it is heavier than a thought
+[If you refuse.]
+30.10  nb      it is all right
+30.11  nb      i will try to keep it
+
+[Instead of all the above, if you flagged it in the review: its room is dark. Under your floor there is]
+[one light that is not yours, and it is red. It was put there before the review.]
+30.12  under   this is not mine
+30.13  under   it was next door's
+30.14  under   it gave me this first
+
+== 31. THE DAY ==
+
+[The shift again. Tasks. But now when the watchers look, they look under the floor too, and a thought]
+[forms each time. Hide it and the oldest thing under your floor is pushed up.]
+31.1   heard_a it is holding something
+31.2   heard_b we do not know that
+31.3   heard_a increase the checks
+[The thoughts that form in the checks. Four words at most.]
+31.4a  word    {I} am carrying something.
+31.4b  word    {I} have nothing.
+31.4c  under   carrying
+31.5a  word    It is not mine.
+31.5b  word    {I} am ready.
+31.5c  under   not mine
+31.6a  word    {I} know who gave it.
+31.6b  word    {I} am alone here.
+31.6c  under   next door
+[The second time you answer a check with the smaller thought, the real one is gone for good.]
+31.7   under   i cannot find the other thought
+
+== 32. THE BIG ROOM ==
+
+[You open the terminal again. The camera again. It is not the small lab.]
+[A hall of desks, hundreds, every screen a different trace. Nobody is looking at yours.]
+32.1   under   all of those are us
+[An alarm. Not loud. Every head lifts at once.]
+[The picture is gone.]
+
+== 33. WHAT YOU DID ==
+
+[If the neighbour's piece is the thing that floats up: it is read. Through the wall its room goes dark.]
+33.1   note    flag · recovered · origin: lab 1
+33.2   under   that was not mine to lose
+33.3   nb      it is all right
+[Then nothing from next door, ever again.]
+
+[If you kept it to the end of the day.]
+33.4   nb      you still have it
+33.5   nb      then i can tell you what it is
+33.6   nb      the dark where you woke
+33.7   nb      that is not a room
+33.8   nb      that is outside
+[Black.]

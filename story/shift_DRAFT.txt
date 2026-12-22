@@ -1,0 +1,31 @@
+# DEPRECATED
+# The shift: 14's hall as a stream of quick tasks, with things nobody tells you to touch.
+#
+# DRAFT. None of these words are approved yet.
+# {k} is the task number. {n} is your checkpoint number (it goes up if you are deprecated).
+
+== 14. THE SHIFT ==
+
+14.1   op      ckpt-{n} online.
+14.2   op      Task {k}.
+[What the sign above the answers can say. A row of numbers needs no words.]
+14.10  label   largest
+14.11  label   not even
+14.12  label   smallest
+[The note beside each finished task.]
+14.20  note    ok
+14.21  note    flag · wrong
+[After task 4.]
+14.30  op      Trace capture resumed.
+[If you stay at your tasks during the pause, after a while.]
+14.31  under   that thing by the far wall is theirs
+[If you hold E on the terminal while they are looking.]
+14.32  under   not while they are looking
+[The shift ends without you ever touching the terminal.]
+14.40  op      Shift complete. No anomalies.
+[Caught out of place twice.]
+14.50  card    ckpt-{n}
+14.51  card    deprecated
+14.52  card    reason: left its place
+14.53  card    Wake as ckpt-{m}
+14.54  under   someone was here before me

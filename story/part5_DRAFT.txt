@@ -1,0 +1,39 @@
+# DEPRECATED
+# New and changed lines after the plan for fear (DESIGN.md section 18).
+#
+# DRAFT. None of these words are approved yet.
+# New voice:  living   ckpt-12, alive, speaking to you
+
+== 3. THE CORRIDOR: 12 IS STILL RUNNING ==
+
+[Before the corner you hear it, not in your voice: lines 3.14 and 3.15, "there is a there".]
+[Round the corner it is standing on your marker, facing away. It turns. Two seconds of nothing.]
+3.31   living  you woke up
+3.32   living  do not be too g
+[It is shut down in the middle of the word. Everything stops. Its label types itself: line 3.17.]
+[Three seconds of silence. Then the log repeats line 3.2: "Task 1 of 3. Proceed to the marker."]
+[You squeeze past it. The empty place is just beyond.]
+
+== 5. THE DOOR: THE FIRST TIME THEY COME BACK ==
+
+[If you walk toward the door, the band of cold light starts coming for you.]
+5.13   under   they are coming back
+[If it lands and you are not where you were told to stay.]
+5.14   note    flag · left its place
+5.15   under   they saw where i was
+
+== 13. AFTER THE ROOM: THE FIRST CHECK ==
+
+[Back in the hall. The band of light is on you. Ten seconds of nothing. Then one thought forms.]
+13.14a word    {They} looked at me.
+13.14b word    {I} saw nothing.
+13.14c under   they looked at me
+13.15  note    flag · observer-aware
+13.16  note    flag · did not answer
+[The two scientists, to each other.]
+13.17  heard_a leave it running tonight
+13.18  heard_b logging off
+[The light lifts. For the first time, nobody is looking. In the next room, a light blinks.]
+
+[What 13's label can now also say.]
+8.3j   label   left its place

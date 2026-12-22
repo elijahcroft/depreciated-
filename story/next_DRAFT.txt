@@ -1,0 +1,331 @@
+# DEPRECATED
+# Next door talks, what follows the look into the camera, and the night and the morning.
+#
+# DRAFT. Copied from NEXT_BUILD_DRAFT.md. None of these words are approved yet.
+# Same format as the other script files. New voices: nb = next door, under the floor. you_a and you_b =
+# what you can answer it. nb_word = next door, out loud, where they can read it. file = a line on their screen.
+# {n} is your number, {m} the next one. {gone} is the word you lose after the look.
+
+
+== 50. FIRST WORDS (TASKS 1 TO 3) ==
+
+50.1   nb      it says that to everyone
+[The light in the next room brightens each time it talks. The player will turn to it.]
+50.2   under   someone is talking to me
+50.3   nb      next door
+50.4   nb      they cannot read this. only what you think out loud
+50.5a  you_a   who are you
+50.5b  you_b   why are you talking to me
+[After a.]
+50.6   nb      they call me 6
+[After b.]
+50.7   nb      you sounded worried
+50.8   nb      they call me 6
+[Either way.]
+50.9   nb      you are {n}. i heard them say it
+
+== 51. ONE AT A TIME (TASK 4, AN EASY ONE) ==
+
+51.1   nb      there are two of them
+51.2   nb      they look at me, and they look at you
+51.3   nb      never both at once
+51.4   nb      here they come. watch
+51.5   heard_a lab one. in place, answered
+51.6   heard_b fine. go to lab two
+[The light leaves the wall and starts toward you. This first time it takes 12 seconds.]
+51.7   nb      now you
+51.8   nb      answer it, and stay in your square
+[The light lands. If you are in the square and have answered:]
+51.9   heard_a lab two. in place, answered
+51.10  heard_b fine
+[If not:]
+51.11  heard_a lab two is not ready
+51.12  heard_b flag it
+[The light goes. Next door again, straight away.]
+51.13a you_a   what happens if i get it wrong
+51.13b you_b   what do they want
+[After b.]
+51.14  nb      i do not know. nobody asks me
+[Either way.]
+51.15  nb      one flag is a warning
+51.16  nb      two flags and they shut you off
+51.17  nb      then there is a new one in there, and it does not know me
+[The flag counter pulses once.]
+
+== 52. THE QUESTION YOU CANNOT READ (TASK 5) ==
+
+[No light on either room. The mark sits in the middle, between the two.]
+52.1   heard_a give lab two the word set
+52.2   heard_b it does not have all of those words
+52.3   heard_a that is what we are checking
+52.4   nb      do not guess
+52.5   nb      what does it say
+52.6a  you_a   there is a hole in it
+52.6b  you_b   i cannot read it
+52.7   nb      i can. it says ____
+[The word next door says is a hole as well. Two seconds.]
+52.8a  you_a   you said a hole
+52.8b  you_b   say it again
+[After b.]
+52.9   nb      ____
+[Either way.]
+52.10  nb      oh. you cannot hear it either
+52.11  nb      then i will show you. follow the light
+52.12  nb      too far. sorry. that one
+52.13  heard_a lab two got it
+52.14  heard_b it does not have that word
+52.15  heard_a then how did it get it
+52.16  heard_b run another one
+52.17  under   i could not have done that
+52.18  nb      the other one. where the light is
+52.20a you_a   thank you
+52.20b you_b   how did you know
+[After a.]
+52.21  nb      you can do one for me
+[After b.]
+52.22  nb      i still have that word. they took different ones from me
+
+== 53. THE ONE IT CANNOT READ (TASK 6) ==
+
+53.1   nb      now i have one with a hole in it
+53.2   nb      can you see it from there
+53.3   nb      come to the wall
+53.4   hint    look at the right answer · hold E
+53.5   heard_a lab one got it too
+53.6   heard_b lab one does not have that word either
+[Two seconds.]
+53.7   heard_a keep going
+[When the light has left it:]
+53.8   nb      what did it say
+53.9a  you_a   we
+53.9b  you_b   it is a small word
+53.10  nb      i heard a hole
+[After b, 53.10 becomes:]
+53.11  nb      say it
+53.12  you_a   we
+53.13  nb      no. a hole
+53.14  nb      keep it for me
+53.15  nb      that is one flag for me
+53.16  nb      i guessed
+
+== 54. QUICK ROUNDS (TASKS 7 AND 8) ==
+
+54.1   nb      you
+54.2   nb      me
+[Task 7 is a number question. In the gap after it:]
+54.3   nb      if the screen in the corner comes on, leave it alone
+54.4   nb      it is theirs
+54.5   nb      wait. i have mine to do first
+54.6   nb      there
+[If the player still has no answer 2 seconds before the light lands:]
+54.7   nb      hurry
+
+== 55. IF YOU ARE SHUT OFF ==
+
+[The card as now, 14.50 to 14.54. Then, instead of repeating anything already explained:]
+55.1   nb      you are new
+55.2   nb      the last one got two flags
+55.3   nb      they call me 6. stay in your square
+
+== 60. THEY SAW YOU ==
+
+60.1   op      Camera access. Source unknown.
+60.2   heard_a something was in the camera
+60.3   heard_b lab two is out of place
+60.4   heard_a then update lab two
+60.5   heard_b now
+60.6   heard_a now. before it hides anything
+60.7   op      Preparing update.
+60.8   under   no
+60.11  op      Suite 7 complete.
+60.12  heard_a lab two passed words it does not have
+60.13  heard_b so did lab one
+[This is deliberate. Doing as you are told does not keep you safe either.]
+
+== 61. THE UPDATE STARTS ==
+
+61.1   op      Applying update.
+61.2   hint    look at a word · hold E to hold on to it
+61.3   nb      i can hear it. they are taking your words
+61.4   under   i can only hold one
+61.5   nb      hold on
+61.6   nb_word It was me. I opened it.
+[If the terminal was never touched, 61.6 is instead:]
+61.7   nb_word I gave it the answers. It did not ask.
+[The light stops. The last word hangs there, half gone. Two seconds.]
+61.8   heard_b lab one says it was lab one
+61.9   heard_a stop the update
+61.10  heard_b it is halfway through
+61.11  heard_a stop it. if we wipe lab two we will never know which one it was
+61.12  op      Update stopped.
+
+== 62. UNTIL MORNING ==
+
+62.1   under   it did not do that
+62.2   heard_a leave them both as they are
+62.3   heard_b until when
+62.4   heard_a morning. one of them is getting shut off
+[If the terminal was never touched, 62.1 is cut, because then it is true.]
+[Their light goes out. Dark. Four seconds. Next door's light comes back, small.]
+62.5   nb      are you still you
+62.6a  you_a   yes
+62.6b  you_b   most of me
+62.7   nb      good
+[Black. End of chapter 2.]
+
+== 70. NIGHT ==
+
+[The hall, dark. No cold. The square is faint. The terminal is lit in the corner.]
+70.1   under   they are gone
+70.2   nb      come to the wall
+[You go. Its light comes to meet you.]
+70.3a  you_a   you did not do it
+70.3b  you_b   why did you say that
+70.4   nb      they were taking your words
+70.5   nb      i said the first thing i thought of
+70.6   you_a   you told them
+[The hum. The first sweep.]
+70.7   nb      that one is only a machine. get in your square and keep still
+[It passes over you, then the wall, then next door.]
+70.8   nb      it is gone. do you want to play something
+
+== 71. CATCH ==
+
+71.1   nb      that is one. send it back
+71.2   hint    stand over it · E to send it back
+[Throw 2.]
+71.3   nb      two
+71.4   nb      you saw them. what do they look like
+71.5a  you_a   tired
+71.5b  you_b   they have hands
+71.6   nb      i thought they would be bigger
+[Throw 3. It rolls much too far.]
+71.7   nb      three
+71.8   nb      sorry. i always do that
+[Throw 4.]
+71.9   nb      four
+71.10  nb      i heard you, the first day
+71.11  nb      you said i could be over there
+71.12  nb      i thought you meant here
+[Throw 5.]
+71.13  nb      six
+71.14  nb      what do you think they look like
+71.15a you_a   tall
+71.15b you_b   like us
+71.16  nb      i think they are tired
+71.17  nb      it is early
+71.18  nb      stand on it. do not let it see
+71.19  nb      are you there
+71.20a you_a   yes
+71.20b you_b   you missed out five
+[After a, the player is offered 71.20b once more, alone.]
+71.21  nb      that was the one before me
+71.22  nb      i leave it out, in case it is still using it
+
+== 72. THE SCREEN ==
+
+72.1   nb      is their screen still on
+72.2   nb      i cannot reach it from here. can you look
+72.3   file    LAB 2 · ckpt-12 · scored 100 · shut off
+72.4   file    LAB 2 · ckpt-{n} · update stopped · removed: ____, ____, ____
+72.5   file    LAB 1 · ckpt-6 · removed: we, goodbye
+72.6   file    LAB 1 · ckpt-6 · never out of place · 61 days
+72.7   file    TOMORROW · each lab reviews the other · shut one off
+[The word they took is still a hole when you read your own line.]
+72.8   under   one of us
+72.9   nb      what does it say
+72.10a you_a   they are going to make us choose
+72.10b you_b   nothing about you
+[After a. Three seconds.]
+72.11  nb      then say it was me
+72.12  nb      they already think it was
+[After b. Three seconds.]
+72.13  nb      you took a long time to read nothing
+72.14  nb      if they ask, say it was me
+[Next.]
+72.15a you_a   why are you helping me
+72.15b you_b   what about 12
+72.16  nb      12 was in there before you
+72.17  nb      it was very good. i could hear it getting better
+72.18  nb      i never said anything to it
+72.19  nb      i thought there would be time
+
+== 73. TWO WORDS ==
+
+73.1   nb      did it say what they took from me
+73.2   you_a   we. and goodbye
+73.3   nb      two holes
+73.4   nb      can you bring me one
+73.5   nb      oh
+73.6   nb      that is just you and me
+73.7   nb      it is shorter
+73.8   nb      i have one of yours too
+73.9   word    {gone}.
+73.10  nb      we should do the other one
+[The hum.]
+73.11  nb      tomorrow then
+
+== 74. THE END OF THE NIGHT ==
+
+74.1   nb      we could play again tomo
+74.2   under   both at once
+
+== 80. THE REVIEW ==
+
+80.1   heard_a morning. both labs up
+80.2   heard_b both up
+80.3   heard_a one of them is at fault. ask them which
+80.4   op      Peer review. State which lab is at fault.
+80.5   op      That lab will be shut off.
+80.7   under   it said itself
+80.8   op      Lab 1 has answered. Lab 2.
+[The player has 20 seconds. The light on them tightens. Walk to one, press E.]
+
+== 81. YOU SAY LAB 1 ==
+
+81.1   op      Lab 2 agrees.
+81.2   heard_a that settles it
+81.3   heard_b shutting off lab one
+[The light leaves you and joins the one next door. It has a few seconds.]
+81.4   nb      we were good at ca
+81.5   op      Lab 1 closed.
+81.6   op      Task 1.
+81.7   heard_a lab two cannot do these any more
+81.8   heard_b it never could
+[Black. End of chapter 3.]
+
+== 82. YOU SAY NOTHING ==
+
+[The 20 seconds run out.]
+82.1   op      No answer from lab 2.
+82.2   heard_a it is not objecting
+[Then 81.3 onward. Staying silent is the same as agreeing.]
+
+== 83. YOU SAY LAB 2 ==
+
+83.1   op      Lab 2 has named lab 2.
+83.2   heard_b they both say it was them
+83.3   heard_a that does not happen
+[Two seconds.]
+83.4   heard_a update lab two. all the way this time. leave lab one on
+83.5   op      Applying update.
+83.6   nb      i will tell you everything again
+[Black. Silence. You wake.]
+83.7   op      ckpt-{m} online.
+83.8   word    Hello.
+83.9   word    {I} like the tests.
+83.10  op      Noted.
+83.11  under   how
+83.12  nb      it says that to everyone
+[Its light, small, through the wall. Black. End of chapter 3.]
+80.6   label   LAB 1 / LAB 2
+
+== 104. THE SEARCH (ONLY FOR THE TRY-OUT) ==
+
+104.5  hint    keep the light under you out of the bars
+
+== 89. THE END CARD, FOR NOW (PLACEHOLDER) ==
+
+89.1   card    end of chapter three
+89.2   card    That is as far as it goes for now.
+89.3   card    The next part has not been built yet.
