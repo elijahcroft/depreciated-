@@ -1,6 +1,8 @@
 extends Node3D
 ## You: an eye at 1.6 m that can turn and drift. There is no body.
 
+signal moved                   # every frame, with the camera where it is drawn from
+
 const EYE := 1.6
 const SPEED := 3.6
 const LOOK := 0.0022
@@ -71,6 +73,7 @@ func _process(delta: float) -> void:
 	# a slow drift up and down: you float, you do not walk
 	camera.position.y = EYE + sin(_t * 0.8) * 0.025
 	camera.rotation = Vector3(pitch, yaw, roll)
+	moved.emit()
 
 
 func _move(input: Vector2, delta: float) -> void:

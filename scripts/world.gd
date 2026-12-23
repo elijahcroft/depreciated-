@@ -126,6 +126,15 @@ const OFFER_DISTANCE := 2.4
 const OFFER_FONT := 96
 const OFFER_PIXEL := 0.0031
 const UNDER_DEPTH := -0.8
+const NAME_OUT := 0.2                      # a name with no room goes, in seconds
+const NAME_IN := 0.45                      # and comes back
+# where your turn will have taken them, so many seconds from now. A name that is there looks as far
+# as the seventh of these; one that wants to come back looks at all of them
+const NAME_AHEAD := [0.0, 0.0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5]
+const NAME_STEPS := 7
+const NAME_GAP := Vector2(16, 2)           # between two names, in the font's own pixels
+const NAME_SLACK := Vector2(56, 14)        # and for one that wants to come back
+const NAME_HOLD := 0.25                    # so much nearer to the middle takes its place
 const SINK_SECONDS := 1.8
 const RISE_SECONDS := 2.0
 const DISSOLVE_SECONDS := 1.3
@@ -2074,6 +2083,13 @@ class UnderLight:
 	var row_from := Vector3.ZERO
 	var out_at := -1.0     # when it goes out, on the clock of under_out
 	var tint := COL_WIRE   # warmer if it was given to you
+	var light := 0.0       # how bright its name would be
+	var room := 1.0        # and how much of that there is room for
+	var kept := true       # its name is one of those that stay
+	var rel := Vector3.INF # from your eye
+	var vel := Vector3.ZERO
+	var wide := 0.0        # its name, in the font's own pixels
+	var wide_of := ""
 
 
 ## A hidden thought on its way to being read.
@@ -4351,6 +4367,10 @@ var _next_blinks := PackedFloat32Array()   # on _clock
 var _under_hot: UnderLight
 var _under_hot_for := 0.0
 var _under_dim := 1.0                      # the others shrink back while one is taken
+var _name_basis := Basis.IDENTITY          # how you looked in the last frame
+var _name_turn := Vector3.ZERO             # and how fast you are turning
+var _name_off: Array[Rect2] = []           # what is written on the screen: no name under it
+var _name_off_age := PackedFloat32Array()  # how long each of them has been there
 
 var _thought_mm: MultiMesh
 var _thought_mat: ShaderMaterial
@@ -4561,6 +4581,7 @@ func _process(dt: float) -> void:
 # ---------- public ----------
 
 func reset(keep_under: bool = false) -> void:
+	names_keep_off([])
 	gaze_on = false
 	remains_on = false
 	_path_open = false
@@ -7811,6 +7832,26 @@ func under_row(where: String, seconds: float = 1.5) -> void:
 		_now()
 
 
+## What is written on the screen, every frame, as Rect2 in the pixels of Camera3D.unproject_position.
+## A name round your feet gives way to it. Nothing there: an empty array.
+func names_keep_off(rects: Array) -> void:
+	var there: Array[Rect2] = []
+	var ages := PackedFloat32Array()
+	for r: Rect2 in rects:
+		if not r.has_area():
+			continue
+		var age := 0.0
+		for k in _name_off.size():
+			# the same words as in the last frame, though next door's move as you turn
+			var was := _name_off[k]
+			if was.grow(6.0).encloses(r) or was.size.distance_to(r.size) < 6.0 and was.position.distance_to(r.position) < 90.0:
+				age = maxf(age, _name_off_age[k])
+		there.append(r)
+		ages.append(age)
+	_name_off = there
+	_name_off_age = ages
+
+
 ## Where the lights of the row at the wall lie, for hud.keep_clear_from(). No row there: empty.
 func under_row_points() -> Array:
 	if _ur != "wall":
@@ -8420,7 +8461,8 @@ func _update_rising(dt: float, eye: Vector3, fwd: Vector3) -> void:
 		u.mat.set_shader_parameter("opacity", 1.7 * fade)
 		u.mat.set_shader_parameter("core", lerpf(1.1, 0.3, up))
 		u.label.pixel_size = lerpf(0.0016, 0.0026, up) * (1.0 + 0.25 * gone)
-		u.label.modulate = Color(_tint_of(u).lerp(COL_INK, up * (1.0 if u.tint == COL_WIRE else 0.4)), _alpha(lerpf(0.75, 1.0, up) * fade))
+		u.light = _alpha(lerpf(0.75, 1.0, up) * fade)
+		u.label.modulate = Color(_tint_of(u).lerp(COL_INK, up * (1.0 if u.tint == COL_WIRE else 0.4)), u.light * _room(u))
 		_tick_ripple(u, dt)
 		if gone >= 1.0:
 			_free_under(u)
@@ -10322,7 +10364,8 @@ func _update_surfacing(dt: float) -> void:
 		var n := u.label.text.length()
 		u.label.pixel_size = pixel
 		f.read.pixel_size = pixel
-		u.label.modulate = Color(COL_WIRE, _alpha(0.75 * lerpf(1.0, 0.6, up) * (1.0 - smoothstep(0.0, 0.3, gone))))
+		u.light = _alpha(0.75 * lerpf(1.0, 0.6, up) * (1.0 - smoothstep(0.0, 0.3, gone)))
+		u.label.modulate = Color(COL_WIRE, u.light * _room(u))
 		f.read.text = u.label.text.left(ceili(scan * n)) if scan > 0.0 else ""
 		f.read.modulate = Color(COL_COLD.lerp(Color.WHITE, 0.4), _alpha(1.0 - smoothstep(0.0, 0.3, gone)))
 
@@ -10664,9 +10707,181 @@ func _update_under(dt: float, eye: Vector3) -> void:
 
 		if n > 1 and u.tint == COL_WIRE:
 			word_light *= 1.0 - _uf_shown      # too close together to read: only what was given to you
-		u.label.modulate = Color(_tint_of(u), _alpha(word_light))
+		u.light = _alpha(word_light)
 		_tick_ripple(u, dt)
+	if dt > 0.0:
+		_show_names.call_deferred(dt)       # when you have turned too, before it is drawn
+	else:
+		_show_names(0.0)
 	_under_hot_for -= dt
+
+
+func _show_names(dt: float) -> void:
+	_room_for_names(dt)
+	for u in _rising:
+		u.label.modulate.a = u.light * _room(u)
+	for f: Surfacing in _surfacing:
+		f.u.label.modulate.a = f.u.light * _room(f.u)
+	for u in _under:
+		u.label.modulate = Color(_tint_of(u), u.light * (1.0 if _ur == "wall" else _room(u)))
+
+
+func _room(u: UnderLight) -> float:
+	return smoothstep(0.0, 1.0, u.room)
+
+
+## A name needs room to be read. Of two that would run into each other as you turn, the one nearer
+## to the middle of your view stays, and the other is its light alone until there is room again.
+## What is needed now goes first. Only round your feet: in a row they all have their place.
+func _room_for_names(dt: float) -> void:
+	var eye := camera.global_position if _has_camera() else Vector3(0, EYE, -58)
+	var all: Array[UnderLight] = []
+	for f: Surfacing in _surfacing:
+		all.append(f.u)
+	all.append_array(_rising)
+	var rising := all.size()
+	all.append_array(_under)
+
+	# how you turn, and how each of them moves past you
+	var now := camera.global_basis.orthonormalized() if _has_camera() else Basis.IDENTITY
+	if dt > 0.0:
+		var by := (now * _name_basis.inverse()).get_rotation_quaternion()
+		var angle := by.get_angle()
+		if angle > PI:
+			angle -= TAU
+		var turn := by.get_axis() * angle / dt if absf(angle) > 0.0001 else Vector3.ZERO
+		if absf(angle) > 0.6:               # a cut, not a turn
+			turn = Vector3.ZERO
+			_name_turn = turn
+		_name_turn = _name_turn.lerp(turn, 1.0 - exp(-dt * 30.0))
+		_name_basis = now
+	for u in all:
+		var rel := u.root.position - eye
+		if dt > 0.0:
+			var vel := (rel - u.rel) / dt if u.rel.is_finite() else Vector3.ZERO
+			u.vel = Vector3.ZERO if vel.length() > 12.0 else u.vel.lerp(vel, 1.0 - exp(-dt * 20.0))
+			u.rel = rel
+
+	for k in _name_off_age.size():
+		_name_off_age[k] += dt
+	if _ur != "" or all.size() < 2 and _name_off.is_empty() or not _has_camera():
+		for u in all:
+			u.kept = true
+			u.room = move_toward(u.room, 1.0, dt / NAME_IN) if dt > 0.0 else 1.0
+		return
+
+	# where each name is on the screen: now, in the next frame, and a little later
+	var steps := NAME_AHEAD.size() if dt > 0.0 else 1
+	var when := PackedFloat32Array()
+	var views: Array[Basis] = []
+	var speed := _name_turn.length()
+	for s in steps:
+		when.append(0.0 if s == 0 else dt + NAME_AHEAD[s])
+		var view := now
+		if speed > 0.001:
+			view = Basis(_name_turn / speed, speed * when[s]) * now
+		views.append(view.inverse())
+	var high := _font.get_height(48)
+	var spots: Array[Rect2] = []
+	var score := PackedFloat32Array()
+	var order: Array[int] = []
+	var near := false
+	for i in all.size():
+		var u := all[i]
+		if u.wide_of != u.label.text:
+			u.wide_of = u.label.text
+			u.wide = _font.get_string_size(u.wide_of, HORIZONTAL_ALIGNMENT_LEFT, -1, 48).x
+		var pixel := u.label.pixel_size
+		var size := Vector2(u.wide, high) * pixel
+		var from := u.label.offset * pixel - size * 0.5
+		if u.label.horizontal_alignment == HORIZONTAL_ALIGNMENT_LEFT:
+			from.x += size.x * 0.5
+		for s in steps:
+			var p := views[s] * (u.root.position - eye + u.vel * when[s])
+			if p.z > -0.2:
+				spots.append(Rect2(1000.0 * (i + 1), 0, 0, 0))     # behind you
+			else:
+				spots.append(Rect2((Vector2(p.x, p.y) + from) / -p.z, size / -p.z))
+				near = near or absf(p.x) < -2.6 * p.z and absf(p.y) < -1.1 * p.z
+		var first := 0.0
+		if i < rising:
+			first = 40.0
+		elif u == _under_hot and _under_hot_for > 0.0:
+			first = 30.0
+		elif u.letters >= 0:
+			first = 20.0
+		elif u.named or u.yellow or u.age < SINK_SECONDS:
+			first = 10.0
+		score.append(minf(spots[i * steps].get_center().length(), 9.0) - first - (NAME_HOLD if u.kept else 0.0) + (1.0 if not u.kept and u.room > 0.0 else 0.0))
+		if u.light > 0.0:
+			order.append(i)
+	if not near:
+		return                              # you are not looking down
+	# what is written on the screen stays where it is, however you turn
+	var walls: Array[int] = []
+	if not _name_off.is_empty():
+		var screen := camera.get_viewport().get_visible_rect().size
+		var lens := camera.get_camera_projection()
+		for r in _name_off:
+			var a := (r.position / screen * 2.0 - Vector2.ONE) / Vector2(lens.x.x, -lens.y.y)
+			var b := (r.end / screen * 2.0 - Vector2.ONE) / Vector2(lens.x.x, -lens.y.y)
+			walls.append(all.size() + walls.size())
+			for s in steps:
+				spots.append(Rect2(a, b - a).abs())
+	order.sort_custom(func(a: int, b: int) -> bool: return score[a] < score[b])
+
+	# who has a place, in that order. One that is going goes all the way before it can have one again
+	var stay: Array[int] = []
+	var go: Array[int] = []
+	for i in order:
+		var none := func(j: int) -> bool: return _names_touch(spots, steps, i, j, all[i].kept, all[i].label.pixel_size) == steps
+		if stay.all(none) and (i < rising or walls.all(none)):
+			stay.append(i)
+		else:
+			go.append(i)
+	for at in go.size():
+		var i := go[at]
+		var u := all[i]
+		var soon := steps                   # until the two are too close, if the other can be seen
+		var hard := false                   # they would be drawn on each other
+		for j in stay + go.slice(0, at):    # two that are going must not meet on the way either
+			if all[j].room > 0.0:
+				var s := _names_touch(spots, steps, i, j, true, u.label.pixel_size)
+				soon = mini(soon, s)
+				hard = hard or s == 0 and spots[i * steps].grow(0.004).intersects(spots[j * steps])
+		for j in walls if i >= rising else []:
+			if _name_off_age[j - all.size()] > NAME_OUT:      # just written: there is time to go softly
+				var s := _names_touch(spots, steps, i, j, true, u.label.pixel_size)
+				soon = mini(soon, s)
+				hard = hard or s == 0 and spots[i * steps].grow(0.004).intersects(spots[j * steps])
+		u.kept = false
+		if hard:
+			u.room = 0.0
+		elif dt > 0.0:
+			var left := when[maxi(soon - 1, 0)] if soon < steps else NAME_OUT
+			u.room = move_toward(u.room, 0.0, dt * maxf(1.0 / NAME_OUT, u.room / maxf(left, 0.07)))
+	for i in stay:
+		var u := all[i]
+		u.kept = true
+		if u.room == 0.0 and order.any(func(j: int) -> bool:
+				var tight := not all[j].kept or speed < 0.1
+				return j != i and all[j].room > 0.0 and _names_touch(spots, steps, i, j, tight, u.label.pixel_size) < steps):
+			u.kept = false
+			continue                        # the other one has to be gone first
+		u.room = move_toward(u.room, 1.0, dt / NAME_IN)
+	for i in all.size():
+		if all[i].light <= 0.0:             # nobody sees it change
+			all[i].kept = not (stay + walls).any(func(j: int) -> bool: return _names_touch(spots, steps, i, j, false, all[i].label.pixel_size) < steps)
+			all[i].room = float(all[i].kept)
+
+
+## The first of those moments in which the two are too close. Never: the number of moments.
+func _names_touch(spots: Array[Rect2], steps: int, i: int, j: int, kept: bool, pixel: float) -> int:
+	var gap := (NAME_GAP if kept else NAME_SLACK) * pixel / 2.6
+	for s in mini(steps, NAME_STEPS) if kept else steps:
+		if spots[i * steps + s].grow_individual(gap.x, gap.y, gap.x, gap.y).intersects(spots[j * steps + s]):
+			return s
+	return steps
 
 
 ## What was given to you is a little yellow. But once next door's own light lies among yours,

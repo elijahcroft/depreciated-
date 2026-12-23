@@ -26,6 +26,7 @@ extends CanvasLayer
 # Timing always comes from the shared code, never from a layout.
 
 signal gap_lit(index: int)         # gaps_light(): this gap has lit up, 0 is the first
+signal placed                      # every frame, when everything is where it is drawn: words_over_world()
 signal _tick
 signal _card_closed
 
@@ -88,14 +89,16 @@ const KEEP := "keep it under"    # what key 3 is called before it has a name
 const NAME_SIZE := 16            # and how large that stands over what you are about to say
 const BOX_KEY := 16              # the numbers in box()
 const BLINK_FOR := 0.7           # a key that was heard and did nothing
+enum {IN_VIEW, LEFT, RIGHT, TOP, BOTTOM}          # where next door's words belong on the screen: _stand_side
 const PLACE_SIZE := 28           # next door's words where they belong in the world
 const PLACE_WIDTH := 430.0
 const PLACE_EDGE := 64.0         # they are never nearer to the edge of the screen than this,
 const PLACE_CLEAR := 16.0        # nor to any other words than this
-const PLACE_SPEED := 400.0       # and never faster than this while one of them is being read
+const PLACE_SPEED := 400.0       # and go round those no faster than this while one of them is being read
 const PLACE_QUICK := 1500.0
-const PANEL_ROOM := 300.0        # kept free for the panel of "one" and "corner", open or not
-const AIM := Vector2(76.0, 40.0) # and this much on every side of the middle, where you look at things
+const PLACE_ROUND := 60.0        # further than this round a corner: they go out and come up again there
+const PLACE_OUT := 0.1           # how long that going out takes
+const PLACE_CALM := 60.0         # out of view they do not come up again where that place still moves faster than this
 const CALL_WIDTH := 760.0
 const GAPS_FOR := 1.9            # gaps_light(): all of them together, however many: as long as
                                  # one short line of the evaluators
@@ -262,13 +265,33 @@ var _door_halo: ColorRect
 var _spare := Vector3.ZERO           # next door's light on the screen, and how large: spare_light()
 var _door_halo_old: ColorRect        # once more, behind what was said before the newest line: that is dimmer
 var _clear := Rect2()                # keep_clear(): next door's words are never on this part of the screen
-var _clear_below := false            # and there is too little room above it
+var _clear_row := PackedVector2Array()   # keep_clear_from(): the points of it from left to right,
+var _clear_grow := 0.0               # and how far round them
+var _clear_was := Rect2()            # as much of it as was in the way of the words
+var _clear_below := false            # and there is too little room above that
 var _place_on := false               # neighbour_at(): its words stand at a point, not low on the left
-var _place_want := Vector2.ZERO      # that point
+var _stand := Vector2.ZERO           # that point; out of view, where on the edge of the screen they wait for it
+var _stand_was := Vector2.ZERO       # and the same when they were last put there
+var _stand_side := IN_VIEW           # which edge
+var _stand_slope := 0.0              # left or right: how high the point was, for every metre away
+var _stand_x := 0.0                  # top or bottom: where along it
+var _stand_slip := Vector2.ZERO      # back in view, but not where they waited: so much beside it at first,
+var _stand_left := 0.0               # and this part of it still
+var _stand_from := IN_VIEW           # the edge it came in from
+var _stand_at := Vector3.ZERO        # the point and your eyes, in the last frame
+var _stand_eye := Vector3.ZERO
 var _place := Vector2.ZERO           # the lower left corner of what it says, now
+var _place_goal := Vector2.ZERO      # where that belongs, clear of everything else
+var _place_off := Vector2.ZERO       # how far they still are from there. Only this is ever eased
 var _place_set := false              # false: whatever it says next is there at once
+var _place_cut := false              # their place is suddenly somewhere else: not by sliding there
+var _place_out := false              # so they are going out where they are
+var _place_kept := false             # out of view, and you are turning: still where they were, wherever the row goes
+var _hangs := false                  # what is said goes down from that point, not up from it: neighbour_from()
+var _place_aim := Vector2.ZERO       # where they would have to be for the row, whether they are or not
+var _turning := -1.0                 # you are turning to one side: until then
+var _turn_from := Vector2.ZERO       # which way you faced, and when
 var _place_lit := 1.0                # they had to step aside: 0, and up again where they are now
-var _place_side := 1.0               # which side of you the point is on when it is behind you
 var _call_label: Label               # next door, out loud
 var _call_token := 0
 var _calling := false                # from the first frame of it to the last
@@ -525,6 +548,7 @@ func _process(delta: float) -> void:
 	_let_go_now = []
 	for timer in over:
 		timer.timeout.emit()
+	placed.emit()
 	_tick.emit()
 
 
@@ -1375,6 +1399,8 @@ func _door_color() -> Color:
 
 
 func _push_door(text: String, mine := false, even := false) -> void:
+	var stays := _hangs and _place_on and _place_set and not _door_lines.is_empty()
+	var low := _place_from(_stand).y if stays else 0.0
 	while _door_lines.size() >= NEXT_MAX:
 		_discard(_door_lines.pop_front().label)
 	var label := _label(_serif_italic if mine else _serif, NEXT_SIZE, WIRE if mine else _door_color(), 9)
@@ -1384,6 +1410,13 @@ func _push_door(text: String, mine := false, even := false) -> void:
 	var line := {"label": label, "raw": text, "w": 0.0, "h": 0.0, "t": _t, "up": 0.0, "mine": mine, "even": even}
 	_dress(line)
 	_door_lines.append(line)
+	if stays:
+		# what was said before stays where it is on the wall, and this comes under it
+		var more := _place_from(_stand).y - low
+		for older in _door_lines.slice(0, -1):
+			older.up += more
+		_place.y += more
+		_place_goal.y += more
 	if not mine:
 		_door_lit = _t
 
@@ -1450,11 +1483,17 @@ func next_aloud(text: String, hold: float = -1.0) -> void:
 	_calling = false
 
 
-## Where next door's words belong, on the screen. main.gd calls it every frame; the point may be
-## anywhere, also far outside. They stand there, whole, at least 64 px from every edge and never
-## on any other words. seen = false: low on the left.
+## Where next door's words belong, on the screen. They stand there, whole, at least 64 px from every
+## edge and never on any other words. The point may be anywhere, also far outside: then they are at the
+## edge nearest to it. seen = false: low on the left.
 func neighbour_at(point: Vector2, seen: bool) -> void:
-	_place_want = point
+	_stand_side = IN_VIEW
+	_stand_left = 0.0
+	_put_stand(point.clamp(Vector2.ZERO, _hud.size), seen)
+
+
+func _put_stand(spot: Vector2, seen: bool) -> void:
+	_stand = spot
 	if seen == _place_on:
 		return
 	_place_on = seen
@@ -1465,24 +1504,108 @@ func neighbour_at(point: Vector2, seen: bool) -> void:
 	_place_lit = 0.0 if not _door_lines.is_empty() or _calling else 1.0
 
 
-## The same from a point in the world. Behind you, they wait at the side it is on, and do not
-## change sides before it is clearly nearer the other way round.
-func neighbour_from(camera: Camera3D, at: Vector3) -> void:
-	var to := camera.global_transform.affine_inverse() * at
+## The same from a point in the world, every frame, after the camera has moved. In view, they are on it.
+## Out of view, they wait at the edge where it went out and come along with you: turning and walking do
+## not move them there. At the sides only looking up or down does, as high as it will come in again. So
+## when you look down at your own words they are up at the top, whichever way you face.
+## hangs: that point is for the first line, and what is said after it goes below. Otherwise it is for the
+## newest line, with the others above.
+func neighbour_from(camera: Camera3D, at: Vector3, hangs := false) -> void:
 	var size := _hud.size
-	var half := tan(deg_to_rad(camera.fov) * 0.5)
-	var far := (size.y if camera.keep_aspect == Camera3D.KEEP_HEIGHT else size.x) * 0.5 / half
-	var ahead := -to.z
-	var least := maxf(to.length() * 0.15, 0.01)
-	if ahead > 0.0:
-		if absf(to.x) > 0.01:
-			_place_side = signf(to.x)
-		neighbour_at(size * 0.5 + Vector2(to.x, -to.y) * far / maxf(ahead, least), true)
+	var far := _far(camera)
+	var eye := camera.global_position
+	var view := -camera.global_basis.z
+	var tilt := asin(clampf(view.y, -1.0, 1.0))
+	var flat := Vector2(at.x - eye.x, at.z - eye.z)
+	var slope := (at.y - eye.y) / maxf(flat.length(), 0.3)
+	var to := camera.global_transform.affine_inverse() * at
+	var point := size * 0.5 + Vector2(to.x, -to.y) * far / maxf(-to.z, 0.01)
+	# where along the top or the bottom it would come in if you only looked up or down
+	var x := size.x * 0.5 + to.x * Vector2(far, size.y * 0.5).length() / maxf(Vector2(to.y, to.z).length(), 0.01)
+	var was := _stand_side
+	var first := not _place_on or not _place_set
+	# far away it may be quick and still be the same place
+	var apart := at.distance_to(_stand_at) > maxf(1.0, eye.distance_to(at) * 0.2) or eye.distance_to(_stand_eye) > 1.0 or hangs != _hangs
+	_hangs = hangs
+	_stand_at = at
+	_stand_eye = eye
+	var facing := Vector2(atan2(view.x, view.z), _t)
+	if absf(angle_difference(facing.x, _turn_from.x)) > deg_to_rad(5.0) * (facing.y - _turn_from.y):
+		_turning = _t + 0.15
+	_turn_from = facing
+	_stand_side = _stand_edge(IN_VIEW if first or apart else was, to.z < -0.01, point, Vector2(view.x, view.z).angle_to(flat), tilt)
+	if first or apart:                       # said just now, or they or you are somewhere else
+		_place_cut = not first
+		_stand_left = 0.0
+		_stand_slope = slope
+		_stand_x = x
+		was = _stand_side
+	if _stand_side == IN_VIEW:
+		if was != IN_VIEW:
+			# not where they waited, if you have walked or turned since: over to it as it comes further in, or not by sliding
+			_stand_from = was
+			_stand_slip = _stand_waiting(was, tilt, _stand_slope, _stand_x, far) - _stand_waiting(was, tilt, slope, x, far)
+			_stand_left = 1.0
+			if _place_from(point + _stand_slip).distance_to(_place_from(point)) > _stand_zone() * 0.5:
+				_stand_left = 0.0
+				_place_cut = true
+		var deep: float = [INF, point.x, size.x - point.x, point.y, size.y - point.y][_stand_from]
+		_stand_left = clampf(1.0 - deep / _stand_zone(), 0.0, _stand_left)
+		_put_stand(point + _stand_slip * _stand_left, true)
 		return
-	var flat := Vector2(to.x, to.z)
-	if absf(to.x) > flat.length() * 0.3:
-		_place_side = signf(to.x)
-	neighbour_at(Vector2(size.x * (0.5 + _place_side), size.y * 0.5 - to.y * far / maxf(flat.length(), least)), true)
+	if was == IN_VIEW:
+		_stand_slope = lerpf(slope, _stand_slope, _stand_left)
+		_stand_x = x + _stand_slip.x * _stand_left
+	elif was != _stand_side:
+		var there := _stand_waiting(was, tilt, _stand_slope, _stand_x, far)
+		_stand_slope = slope
+		_stand_x = there.x                   # in a corner it is the same place
+		if _place_from(there).distance_to(_place_from(_stand_waiting(_stand_side, tilt, slope, there.x, far))) > 2.0:
+			_stand_x = x
+			_place_cut = true
+	_put_stand(_stand_waiting(_stand_side, tilt, _stand_slope, _stand_x, far), true)
+
+
+## How far away the screen is, in its own pixels.
+func _far(camera: Camera3D) -> float:
+	return (_hud.size.y if camera.keep_aspect == Camera3D.KEEP_HEIGHT else _hud.size.x) * 0.5 / tan(deg_to_rad(camera.fov) * 0.5)
+
+
+## The edge that a point out of view belongs to. The one it has already, for as long as that is right;
+## behind you it does not change sides before it is clearly nearer the other way round.
+func _stand_edge(was: int, ahead: bool, point: Vector2, turn: float, tilt: float) -> int:
+	var out := point - point.clamp(Vector2.ZERO, _hud.size)
+	if ahead and out == Vector2.ZERO:
+		return IN_VIEW
+	var side := RIGHT if turn > 0.0 else LEFT
+	var over := (TOP if out.y < 0.0 else BOTTOM) if ahead else TOP if tilt < 0.0 else BOTTOM
+	var at_side := out.x != 0.0 if ahead else absf(turn) >= PI * 0.5
+	var at_over := out.y != 0.0 if ahead else not at_side
+	if at_over and (was == over or not at_side):
+		return over
+	return was if was in [LEFT, RIGHT] and absf(turn) > deg_to_rad(170.0) else side
+
+
+## Where on that edge. At the sides: as high as a point comes in that is `slope` higher than your eyes
+## for every metre away, with the view tilted like this.
+func _stand_waiting(edge: int, tilt: float, slope: float, x: float, far: float) -> Vector2:
+	var size := _hud.size
+	if edge == TOP or edge == BOTTOM:
+		return Vector2(clampf(x, 0.0, size.x), 0.0 if edge == TOP else size.y)
+	var wide := size.x * 0.5 / far
+	var near := wide * cos(tilt)
+	var turn := atan(near) + asin(clampf(wide * slope * sin(tilt) / sqrt(1.0 + near * near), -1.0, 1.0))
+	var ahead := cos(turn) * cos(tilt) + slope * sin(tilt)
+	var up := slope * cos(tilt) - cos(turn) * sin(tilt)
+	return Vector2(0.0 if edge == LEFT else size.x, clampf(size.y * 0.5 - up * far / maxf(ahead, 0.01), 0.0, size.y))
+
+
+## So far into the view the words still touch the edge that the point came in from.
+func _stand_zone() -> float:
+	var all := _place_block()
+	var head := _place_head()
+	var under := _place_under()
+	return PLACE_EDGE + [0.0, head.x * 0.5, all.x - head.x * 0.5, all.y - under, under][_stand_from]
 
 
 ## Something in the world that has to be seen: next door's words are never on this strip of the screen,
@@ -1490,15 +1613,17 @@ func neighbour_from(camera: Camera3D, at: Vector3) -> void:
 ## neighbour_at(). An empty one, a cut or reset() ends it.
 func keep_clear(strip: Rect2) -> void:
 	_clear = strip.intersection(Rect2(Vector2.ZERO, _hud.size))
-	_clear_below = _clear.has_area() and _clear.position.y < CLEAR_ROOM + (40.0 if _clear_below else 0.0)
+	_clear_row.clear()
 
 
-## The same round some points in the world, every frame, and `grow` further on every side: enough for
-## a light under the floor and the word below it. No points, or all of them behind you: nothing.
+## The same round a row of points in the world, every frame, and `grow` further on every side: enough for
+## a light under the floor and the word below it. No points, or all of them behind you: nothing. Seen at
+## an angle the row is a slope, and only the part of it that the words are under counts.
 func keep_clear_from(camera: Camera3D, points: Array, grow := 56.0) -> void:
 	var strip := Rect2()
+	var row := []
 	var size := _hud.size
-	var far := (size.y if camera.keep_aspect == Camera3D.KEEP_HEIGHT else size.x) * 0.5 / tan(deg_to_rad(camera.fov) * 0.5)
+	var far := _far(camera)
 	var into := camera.global_transform.affine_inverse()
 	for point: Vector3 in points:
 		var to := into * point
@@ -1506,7 +1631,34 @@ func keep_clear_from(camera: Camera3D, points: Array, grow := 56.0) -> void:
 			continue
 		var spot := Rect2(size * 0.5 + Vector2(to.x, -to.y) * far / -to.z, Vector2.ZERO).grow(grow)
 		strip = strip.merge(spot) if strip.has_area() else spot
+		row.append(spot.get_center())
 	keep_clear(strip)
+	row.sort()
+	_clear_row = PackedVector2Array(row)
+	_clear_grow = grow
+
+
+## As much of it as words that begin at x and are so wide would be on, over or under.
+func _clear_at(x: float, wide: float) -> Rect2:
+	if _clear_row.is_empty():
+		return _clear
+	var side := _clear_grow + PLACE_CLEAR
+	var from := x - side
+	var to := x + wide + side
+	var low := INF
+	var high := -INF
+	for i in _clear_row.size():
+		var a := _clear_row[i]
+		var b := _clear_row[mini(i + 1, _clear_row.size() - 1)]
+		if b.x < from or a.x > to:
+			continue
+		for at: float in [clampf(from, a.x, b.x), clampf(to, a.x, b.x)]:
+			var y := lerpf(a.y, b.y, (at - a.x) / maxf(b.x - a.x, 0.01))
+			low = minf(low, y)
+			high = maxf(high, y)
+	if low > high:
+		return Rect2()
+	return Rect2(from, low - _clear_grow, to - from, high - low + _clear_grow * 2.0).intersection(Rect2(Vector2.ZERO, _hud.size))
 
 
 ## Next door's own light: the dark behind its words leaves it as bright as it is. `there` is false when it is not to be seen.
@@ -1516,7 +1668,7 @@ func spare_light(camera: Camera3D, at: Vector3, there: bool) -> void:
 	if not there or to.z > -0.3:
 		return
 	var size := _hud.size
-	var far := (size.y if camera.keep_aspect == Camera3D.KEEP_HEIGHT else size.x) * 0.5 / tan(deg_to_rad(camera.fov) * 0.5)
+	var far := _far(camera)
 	_spare = Vector3(size.x * 0.5 + to.x * far / -to.z, size.y * 0.5 - to.y * far / -to.z, clampf(0.6 * far / -to.z, 14.0, 80.0))
 
 
@@ -1612,44 +1764,117 @@ func _place_block() -> Vector2:
 	return size - Vector2(0.0, 9.0) if size.y > 0.0 else size
 
 
+## The newest line of it.
+func _place_head() -> Vector2:
+	return _call_label.get_minimum_size() if _calling else Vector2(_door_lines[-1].w, _door_lines[-1].h) if not _door_lines.is_empty() else Vector2.ZERO
+
+
+## How much of it is below the point it stands on: half of the newest line, or all but half of the first.
+func _place_under() -> float:
+	if _hangs and not _calling and not _door_lines.is_empty():
+		return _place_block().y - _door_lines[0].h * 0.5
+	return _place_head().y * 0.5
+
+
+## Next door has something on the screen.
+func neighbour_shown() -> bool:
+	return _calling or not _door_lines.is_empty()
+
+
+## The lower left corner of all of it, with the newest line on that point and what was said before it
+## above, or as neighbour_from() says. Whole on the screen.
+func _place_from(spot: Vector2) -> Vector2:
+	var all := _place_block()
+	var head := _place_head()
+	var lo := Vector2(PLACE_EDGE, PLACE_EDGE + all.y)
+	var hi := Vector2(_hud.size.x - PLACE_EDGE - all.x, _hud.size.y - PLACE_EDGE)
+	return (spot + Vector2(-head.x * 0.5, _place_under())).clamp(lo, hi) if _place_on else Vector2(lo.x, hi.y)
+
+
+## Their place moves with the wall when you turn, and so do they, in the same frame and as fast.
+## Something else in the way is what they go round, and that is the only thing that takes time: if it
+## is not just a little way they go out, and come up again on the other side of it.
 func _step_place(delta: float) -> void:
 	var size := _place_block()
 	if size == Vector2.ZERO:
 		_place_set = false
+		_place_cut = false
 		_place_lit = 1.0
 		_door_halo.visible = false
 		_door_halo_old.visible = false
 		return
-	_place_lit = move_toward(_place_lit, 1.0, delta / 0.18)
 	# everything here is about one point, the lower left corner of all of it. The other words are
 	# grown by its size, and then that point only has to stay outside them
 	var lo := Vector2(PLACE_EDGE, PLACE_EDGE + size.y)
 	var hi := Vector2(_hud.size.x - PLACE_EDGE - size.x, _hud.size.y - PLACE_EDGE)
 	var closed: Array[Rect2] = []
-	var others := _others()
-	if _clear.has_area():
-		others.append(Rect2(0.0, 0.0, _hud.size.x, _clear.end.y + CLEAR_DARK) if _clear_below else _clear.grow(CLEAR_DARK))
-	for r in others:
-		closed.append(Rect2(r.position.x - size.x - PLACE_CLEAR, r.position.y - PLACE_CLEAR,
-				r.size.x + size.x + PLACE_CLEAR * 2.0, r.size.y + size.y + PLACE_CLEAR * 2.0))
-	# the newest line stands on the point, what was said before it is above
-	var head := size if _calling else Vector2(_door_lines[-1].w, _door_lines[-1].h)
-	var want := Vector2(lo.x, hi.y)
-	if _place_on:
-		want = (_place_want + Vector2(-head.x, head.y) * 0.5).clamp(lo, hi)
-	var goal := _nearest_open(want, _place if _place_set else want, closed, lo, hi)
-	if goal == Vector2.INF:
-		if not _calling and _door_lines.size() > 1:
-			_discard(_door_lines.pop_front().label)      # too much on the screen: the oldest goes first
-			_step_place(0.0)
-			return
+	for r in _others():
+		closed.append(_place_apart(r, size))
+	var covered := closed.duplicate()            # where they would be on top of something. Above the row they are not
+	var want := _place_from(_stand)
+	var row := _clear_at(want.x, size.x)
+	_clear_below = row.has_area() and row.position.y < CLEAR_ROOM + (40.0 if _clear_below else 0.0)
+	if row.end.y + CLEAR_DARK + PLACE_CLEAR + size.y > hi.y and row.position.y - CLEAR_DARK - PLACE_CLEAR >= lo.y:
+		_clear_below = false                 # not below the edge of the screen, if they fit above it
+	if row.has_area():
+		closed.append(_place_apart(Rect2(0.0, 0.0, _hud.size.x, row.end.y + CLEAR_DARK) if _clear_below else row.grow(CLEAR_DARK), size))
+	var row_here := _clear_at(_place.x, size.x)
+	if row_here.has_area():
+		covered.append(_place_apart(row_here, size))
+	var wall := want - _place_from(_stand_was)
+	# out of view, and you turn: the row goes past them. They stay, or are not to be seen for as long as it is on them
+	var turning := _place_on and _place_set and _stand_side != IN_VIEW and not _place_cut \
+			and _t < _turning and (_clear.has_area() or _place_kept)
+	var goal := _nearest_open(want, _place_goal if _place_set else want, closed, lo, hi)
+	var lit := move_toward(_place_lit, 1.0, delta / 0.18)
+	var calm := goal != Vector2.INF and goal.distance_to(_place_aim) <= PLACE_CALM * delta + 0.2
+	_place_aim = goal
+	if turning and not _place_out:
+		_place_kept = _is_open((_place + wall).clamp(lo, hi), covered)
+		_place_cut = not _place_kept
+	elif _place_kept:
+		_place_kept = false
+		_place_cut = _place_cut or goal.distance_to(_place) > 8.0
+	if _place_kept:
+		goal = (_place + wall).clamp(lo, hi)
+		_place_off = Vector2.ZERO
+	elif goal == Vector2.INF and turning:
 		goal = want
-		_place_lit = 0.0                     # no room at all. Not seen is better than on top of something
+	elif goal == Vector2.INF:
+		if not _calling and _door_lines.size() > 1 and not (row.has_area() and _t < _turning):
+			_discard(_door_lines.pop_front().label)      # too much on the screen: the oldest goes first
+			_step_place(delta)
+			return
+		goal = want                          # no room at all. Not seen is better than on top of something
+		lit = 0.0
+	var stir := wall.length() + 1.0
+	if row.has_area() and _clear_was.has_area():
+		stir += maxf(row.position.distance_to(_clear_was.position), row.end.distance_to(_clear_was.end))
 	if not _place_set:
-		_place = goal
 		_place_set = true
+		_place_out = false
+		_place_off = Vector2.ZERO
+	elif _place_cut or _place_out:
+		_place_out = true
+		lit = move_toward(_place_lit, 0.0, delta / PLACE_OUT) if _is_open(_place.clamp(lo, hi), covered) else 0.0
+		if lit <= 0.0 and (calm or not turning):
+			lit = _place_land()
 	else:
-		_move_place(goal, closed, lo, hi, (PLACE_SPEED if _calling or _t < _door_read else PLACE_QUICK) * delta, delta)
+		if not _place_kept and goal.distance_to(_place_goal) > stir:         # not the wall: something is in the way now, or no longer
+			var here := (_place + wall).clamp(lo, hi)
+			_place_off = (here if _is_open(here, closed) else _place) - goal
+		if not _place_round(goal, closed, lo, hi, (PLACE_SPEED if _calling or _t < _door_read else PLACE_QUICK) * delta, delta):
+			if _is_open(_place.clamp(lo, hi), covered):
+				_place_out = true
+			else:
+				lit = _place_land()
+	if not _place_out:
+		_place = goal + _place_off
+	_place_lit = lit
+	_place_goal = goal
+	_place_cut = false
+	_stand_was = _stand
+	_clear_was = row
 	var at := _place.round() - Vector2(0.0, _hud.size.y + _door.offset_top)
 	var shown := _call_label.modulate.a
 	for line in _door_lines:
@@ -1692,30 +1917,34 @@ func _spare_on(halo: ColorRect) -> void:
 	halo.material.set_shader_parameter("spare", Vector3(_spare.x - corner.x, _spare.y - corner.y, _spare.z))
 
 
-## Towards the goal, round whatever is in between, no further than `far`. If something has opened
-## where the words are and they cannot be clear of it within that, they are gone from there at
-## once and come up at the goal: a jump is never seen, and neither is one text on another.
-func _move_place(goal: Vector2, closed: Array[Rect2], lo: Vector2, hi: Vector2, far: float, delta: float) -> void:
-	var here := _place.clamp(lo, hi)
-	if not _is_open(here, closed):
-		here = _nearest_open(here, here, closed, lo, hi)
-	var pushed := here.distance_to(_place)
-	var way := PackedVector2Array() if here == Vector2.INF or pushed > maxf(far, 0.01) else _route(here, goal, closed, lo, hi)
-	if way.is_empty():
-		_place = goal
-		_place_lit = 0.0
-		return
-	var long := 0.0
-	for i in way.size() - 1:
-		long += way[i].distance_to(way[i + 1])
-	var left := minf(maxf(far - pushed, 0.0), long * (1.0 - exp(-delta * 9.0)))
-	_place = here
-	for i in way.size() - 1:
-		var leg := way[i].distance_to(way[i + 1])
-		_place = way[i].move_toward(way[i + 1], left)
-		left -= leg
-		if left <= 0.0:
-			return
+## Another text, as large as it is for the lower left corner of a block of that size.
+func _place_apart(r: Rect2, size: Vector2) -> Rect2:
+	return Rect2(r.position - Vector2(size.x, 0.0), r.size + size).grow(PLACE_CLEAR)
+
+
+## What is left of the way round something, no more than `far` of it in this frame. If something has
+## opened where the words are and they cannot be clear of it within that, they are gone from there at
+## once and come up at the goal: a jump is never seen, and neither is one text on another. False: too far.
+func _place_round(goal: Vector2, closed: Array[Rect2], lo: Vector2, hi: Vector2, far: float, delta: float) -> bool:
+	if _place_off == Vector2.ZERO:
+		return true
+	var here := goal + _place_off.move_toward(Vector2.ZERO, minf(far, _place_off.length() * (1.0 - exp(-delta * 9.0)) + 0.1))
+	var free := _nearest_open(here.clamp(lo, hi), here, closed, lo, hi)
+	if free.distance_to(here) > maxf(far, 0.01):
+		return false
+	if _place_off.length() > PLACE_ROUND and not _is_clear(free, goal, closed):
+		_place_off = _place - goal
+		_place_out = true
+	else:
+		_place_off = free - goal
+	return true
+
+
+## There at once, and not to be seen in this frame.
+func _place_land() -> float:
+	_place_off = Vector2.ZERO
+	_place_out = false
+	return 0.0
 
 
 func _is_open(p: Vector2, closed: Array[Rect2]) -> bool:
@@ -1726,7 +1955,8 @@ func _is_open(p: Vector2, closed: Array[Rect2]) -> bool:
 
 
 ## The free place nearest to `want`; of two that are about as near, the one nearer to `from`, so
-## that it does not go to and fro. INF if there is none.
+## that it does not go to and fro. INF if there is none. Hanging, up is the last way to go: what there is
+## to answer is up there.
 func _nearest_open(want: Vector2, from: Vector2, closed: Array[Rect2], lo: Vector2, hi: Vector2) -> Vector2:
 	if _is_open(want, closed):
 		return want
@@ -1744,53 +1974,11 @@ func _nearest_open(want: Vector2, from: Vector2, closed: Array[Rect2], lo: Vecto
 	for x in xs:
 		for y in ys:
 			var p := Vector2(x, y)
-			var cost := p.distance_to(want) + 0.25 * p.distance_to(from)
+			var cost := p.distance_to(want) + 0.25 * p.distance_to(from) + (maxf(want.y - y, 0.0) * 6.0 if _hangs else 0.0)
 			if cost < least and _is_open(p, closed):
 				least = cost
 				best = p
 	return best
-
-
-## The shortest way from one free place to another, as points. Empty if there is none.
-func _route(from: Vector2, to: Vector2, closed: Array[Rect2], lo: Vector2, hi: Vector2) -> PackedVector2Array:
-	if _is_clear(from, to, closed):
-		return PackedVector2Array([from, to])
-	var points := PackedVector2Array([from])
-	for r in closed:
-		for p: Vector2 in [r.position, r.end, Vector2(r.position.x, r.end.y), Vector2(r.end.x, r.position.y)]:
-			if p.x >= lo.x and p.y >= lo.y and p.x <= hi.x and p.y <= hi.y and _is_open(p, closed):
-				points.append(p)
-	points.append(to)
-	var last := points.size() - 1
-	var cost := PackedFloat64Array()
-	var back := PackedInt32Array()
-	var done := PackedByteArray()
-	cost.resize(points.size())
-	cost.fill(INF)
-	back.resize(points.size())
-	done.resize(points.size())
-	cost[0] = 0.0
-	while true:
-		var next := -1
-		for i in points.size():
-			if done[i] == 0 and cost[i] < INF and (next < 0 or cost[i] < cost[next]):
-				next = i
-		if next < 0:
-			return PackedVector2Array()
-		if next == last:
-			break
-		done[next] = 1
-		for i in points.size():
-			var through := cost[next] + points[next].distance_to(points[i])
-			if done[i] == 0 and through < cost[i] and _is_clear(points[next], points[i], closed):
-				cost[i] = through
-				back[i] = next
-	var way := PackedVector2Array([to])
-	var at := last
-	while at != 0:
-		at = back[at]
-		way.insert(0, points[at])
-	return way
 
 
 ## Whether the straight line between two points stays out of all of them.
@@ -1815,14 +2003,13 @@ func _is_clear(a: Vector2, b: Vector2, closed: Array[Rect2]) -> bool:
 	return true
 
 
-## Everything else there is to read, and the middle, where you look at things.
+## Everything else there is to read.
 func _others() -> Array[Rect2]:
 	var out: Array[Rect2] = []
 	var all := _hud.size
 	if _chrome.modulate.a > 0.02 or _chrome_on:
 		if _one.visible:
-			# as large as the panel usually gets: it may open at any moment
-			var tall := maxf(_panel_h, PANEL_ROOM)
+			var tall := _panel_h
 			if _corner:
 				out.append(Rect2(_panel.position.x, _panel.position.y, _pw + EDGE, tall))
 			else:
@@ -1835,13 +2022,9 @@ func _others() -> Array[Rect2]:
 	if _choice_panel.visible and _choice_root.visible:
 		out.append(_choice_rect())
 	if _hint.modulate.a > 0.02 and not _hint.text.is_empty():
-		var box := _hint.get_minimum_size()
-		out.append(Rect2((all.x - box.x) * 0.5, all.y - 20.0 - box.y, box.x, box.y))
+		out.append(_hint_rect())
 	if _prompt.visible and _prompt.modulate.a > 0.02:
-		var box := _prompt.get_combined_minimum_size()
-		out.append(Rect2((all.x - box.x) * 0.5, all.y * 0.5 + 26.0, box.x, box.y))
-	if _dot.visible and _dot.modulate.a > 0.02:
-		out.append(Rect2(all * 0.5 - AIM, AIM * 2.0))
+		out.append(_prompt_rect())
 	if _free.visible and _thought.modulate.a > 0.02 and not _word_label.text.is_empty():
 		var box := _word_label.get_minimum_size()
 		out.append(Rect2((all.x - box.x) * 0.5, all.y * WORD_AT - box.y * 0.5 + _free.position.y, box.x, box.y))
@@ -1867,6 +2050,36 @@ func _others() -> Array[Rect2]:
 	if _page.visible:
 		for label in _page_lines:
 			out.append(_scaled_rect(label))
+	return out
+
+
+func _hint_rect() -> Rect2:
+	var box := _hint.get_minimum_size()
+	return Rect2((_hud.size.x - box.x) * 0.5, _hud.size.y - 20.0 - box.y, box.x, box.y)
+
+
+func _prompt_rect() -> Rect2:
+	var box := _prompt.get_combined_minimum_size()
+	return Rect2((_hud.size.x - box.x) * 0.5, _hud.size.y * 0.5 + 26.0, box.x, box.y)
+
+
+## What there is to read over the world itself in this frame, without a panel behind it: what you say low
+## in the middle, next door's words, the prompt and the hint. Measured like Camera3D.unproject_position().
+## For world.names_keep_off(), after `placed`.
+func words_over_world() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	if _under_label.modulate.a > 0.05 and not _under_label.text.is_empty():
+		out.append(_under_rect())
+	if _hint.modulate.a > 0.05 and not _hint.text.is_empty():
+		out.append(_hint_rect())
+	if _prompt.visible and _prompt.modulate.a > 0.05:
+		out.append(_prompt_rect())
+	for label: Label in _door_lines.map(func(line: Dictionary) -> Label: return line.label) + [_call_label]:
+		if label.visible and label.modulate.a * _door.modulate.a > 0.05 and not label.text.is_empty():
+			out.append(Rect2(label.global_position, label.get_minimum_size()))
+	var scaled := get_viewport().get_visible_rect().size / _hud.size
+	for i in out.size():
+		out[i] = Rect2(out[i].position * scaled, out[i].size * scaled)
 	return out
 
 

@@ -64,6 +64,8 @@ func _ready() -> void:
 	story.sfx = sfx
 	story.player = player
 
+	player.moved.connect(_words_follow)
+	hud.placed.connect(_names_make_room)
 	hud.gap_lit.connect(func(_index: int) -> void: sfx.blip("gap"))
 
 	# playtest notes sit outside the game, so they work while it is stopped
@@ -262,14 +264,26 @@ func _process(delta: float) -> void:
 		sfx.face(player.yaw)                 # what belongs to a place stays there when you turn
 	if playing:
 		_camera_motor()
-		hud.neighbour_from(player.camera, story.words_at())     # what next door says stands where it is
-		hud.spare_light(player.camera, world.neighbour_position(), world.next_light_seen())
-		hud.keep_clear_from(player.camera, world.under_row_points())     # and never on the row of lights at the wall
 		if not get_tree().paused:
 			_skip_frame(delta)
 	# E is also a hold (the terminal)
 	if story != null and not ("--autoplay" in OS.get_cmdline_user_args()):
 		story.holding = playing and not get_tree().paused and (Input.is_physical_key_pressed(KEY_E) or (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED))
+
+
+## After you have turned and before the HUD puts its words there, so that both are drawn in the same frame.
+func _words_follow() -> void:
+	if not playing:
+		return
+	hud.neighbour_from(player.camera, story.words_at(), story.words_low)     # what next door says stands where it is
+	hud.spare_light(player.camera, world.neighbour_position(), world.next_light_seen())
+	hud.keep_clear_from(player.camera, world.under_row_points())     # and never on the row of lights at the wall
+
+
+## And once those are there, the names under the floor keep off them.
+func _names_make_room() -> void:
+	if playing and world.has_method("names_keep_off"):
+		world.names_keep_off(hud.words_over_world())
 
 
 func _set_paused(on: bool) -> void:

@@ -28,6 +28,7 @@ const STAYS := [3.0, 6.0]        # and how long it stays
 const WAITING := 3.5             # once, three seconds away, it stops
 const STAY := 4.0               # on you, or on next door
 const GRACE := 1.0              # how long after it lands you may still be stepping into your square
+const UNDER_ANSWERS := 0.175    # words_at(): this far under your eyes for every metre away, clear of what is written on the answers
 const NO_LATER := 2.0           # you cannot send a light when there is less left than this
 const FLAGS := 2                # and you are shut off
 const LAST_TASK := 8            # then they stop reading for a while
@@ -288,6 +289,7 @@ var beat := ""                  # the number of the line now playing (for tests 
 var recent: Array[String] = []  # the last few line numbers, newest last (for playtest notes)
 var _corridor_done := false     # you were jumped past it: its thoughts are behind you
 var _own_place := false         # you have read the label on your own empty place
+var words_low := false          # words_at(): below what there is to answer
 var _nb_talking := 0            # lines of next door being said at this moment
 var _voice: AudioStreamPlayer
 var _voice_clips := {}          # line number -> its recording, or null if there is none
@@ -324,6 +326,11 @@ func _process(delta: float) -> void:
 	if _alive:
 		sfx.self_pulse(0.0 if _light_on_me() else 1.0)     # it holds its breath
 	_words_frame(delta)
+	# while there is something to answer, what next door says stands under it. What is there already stays where it is
+	if world._ped_on or world._more.answers_on or world._nb_sign_text != "":
+		words_low = true
+	elif not hud.neighbour_shown() and not _shift_on:
+		words_low = false
 	if _sheet_on:
 		var at: Vector3 = world.terminal_position()
 		sfx.sheet(true, Vector2(at.x - player.position.x, at.z - player.position.z))     # it stays where it is
@@ -363,9 +370,14 @@ func _can_open() -> bool:
 			and not hud.is_choosing() and world.sheet_near()
 
 
-## Where what next door says stands: a point in the world.
+## Where what next door says stands: a point in the world. While there is something to answer it is lower on
+## the wall, and lower the further away you are: under what is written on the answers, from wherever you see them.
 func words_at() -> Vector3:
-	return world.words_at()
+	var at: Vector3 = world.words_at()
+	if words_low and world._words_where == "wall":
+		var eye: Vector3 = player.camera.global_position
+		at.y = player.EYE - UNDER_ANSWERS * Vector2(at.x - eye.x, at.z - eye.z).length()
+	return at
 
 
 ## Their own orange writing, standing in the corner. lines: what is to be read on it once it opens.

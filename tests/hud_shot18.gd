@@ -1,8 +1,9 @@
 extends "res://tests/hud_shot17.gd"
 # Next door's words at a point in the world. The point is thrown about, off every edge, behind you,
 # across the trace, the box, a hint and your own words. On every frame: no two lines of text on top
-# of each other, nothing nearer to the edge than 64 px, and nothing moving faster than 400 px/s
-# while it is being read. The checks need a window too: without one the screen has another shape.
+# of each other, nothing nearer to the edge than 64 px, and nothing going round anything faster than
+# 400 px/s while it is being read: with the point they go as fast as it does (hud_turn.gd is about that).
+# The checks need a window too: without one the screen has another shape.
 
 var want := Vector2(640, 360)
 var in_view := true
@@ -10,6 +11,7 @@ var watching := false
 var last := {}
 var last_t := 0.0
 var last_lit := 1.0
+var last_spot := Vector2.ZERO
 var fastest := 0.0
 var seen_words := 0
 var hops := 0
@@ -60,12 +62,13 @@ func look() -> void:
 	var newest: Label = hud._call_label if seen(hud._call_label) > 0.04 else hud._door_lines[-1].label if not hud._door_lines.is_empty() else null
 	var dt: float = hud._t - last_t
 	if hud._place_on and newest and dt > 0.0 and now.has(newest) and last.has(newest) and last[newest][2] == newest.text and hud._t < maxf(hud._door_read, hud._door_free_at):
-		var far: float = now[newest][0].distance_to(last[newest][0])
+		var far: float = maxf(0.0, now[newest][0].distance_to(last[newest][0]) - hud._stand.distance_to(last_spot))
 		if not aside:                            # when it steps aside it is not there while it does
 			fastest = maxf(fastest, (far - 1.5) / dt)
 			check("%s: too fast, %d px/s: %s  t %.2f lit %.2f %s from %s" % [hud._layout, far / dt, newest.text, hud._t, hud._place_lit, now[newest], last[newest]], far <= 400.0 * dt + 1.5)
 	last = now
 	last_t = hud._t
+	last_spot = hud._stand
 
 
 func say(id: String, hold := 1.2) -> void:
@@ -281,14 +284,14 @@ func turning() -> void:
 			await shot("h3_turn_%d" % (i / 60))
 	# facing away, and a hand that is never still
 	var sides := 0
-	var side: float = hud._place_side
+	var side: int = hud._stand_side
 	for i in 240:
 		await process_frame
 		camera.rotation.y = PI + 0.12 * sin(i * 0.4)
 		hud.neighbour_from(camera, at)
-		if side != hud._place_side:
+		if side != hud._stand_side:
 			sides += 1
-			side = hud._place_side
+			side = hud._stand_side
 	check("it stays on one side while you face away, %d changes" % sides, sides <= 1)
 	watching = false
 	camera.queue_free()
