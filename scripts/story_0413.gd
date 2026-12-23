@@ -86,7 +86,8 @@ const PARTS := [
 	["first_2", "Which one first: you forgot"],
 	["stay_1", "STAY, they read you: next door forgot"],
 	["stay_2", "STAY, they read you: you forgot"],
-	["let_go", "STAY, let go"],
+	["are_you_there_1", "STAY, are you there: next door forgot"],
+	["are_you_there_2", "STAY, are you there: you forgot"],
 	["first_word", "STAY, first word"],
 	["leave", "LEAVE, go"],
 	["behind_you", "LEAVE, behind you"],
@@ -111,15 +112,15 @@ const AT_STILL_THERE := 31
 const AT_EVENING := 32
 const AT_FIRST := 34
 const AT_STAY := 36
-const AT_LET_GO := 38
-const AT_FIRST_WORD := 39
-const AT_LEAVE := 40
-const AT_BEHIND_YOU := 41
+const AT_ARE_YOU_THERE := 38
+const AT_FIRST_WORD := 40
+const AT_LEAVE := 41
+const AT_BEHIND_YOU := 42
 const PART_OF_SCENE := {"waking": "waking", "trace": "trace", "corridor": "corridor", "sequence": "test", "door": "door",
 	"update": "retraining", "waking again": "waking14", "corridor again": "corridor14", "shift": "shift", "room": "camera", "after": "after",
 	"gone": "gone", "catch": "catch", "sheet": "sheet", "us": "us", "good night": "good_night", "which one": "which_one",
 	"mid word": "mid_word", "everyone": "everyone", "again": "again", "comes back": "comes_back", "still there": "still_there",
-	"evening": "evening", "first": "first", "stay": "stay", "let go": "let_go", "first word": "first_word",
+	"evening": "evening", "first": "first", "stay": "stay", "are you there": "are_you_there", "first word": "first_word",
 	"leave": "leave", "behind you": "behind_you"}
 ## What 13 can have kept. The first is the usual one; the list offers all of them.
 const KEPT_SETS := [["I, want", ["I", "want"]], ["I, door", ["I", "door"]]]
@@ -240,6 +241,7 @@ var _lands_at := 0.0             # when the light that is on its way arrives
 var _landed_at := 0.0
 var _told := {}                  # what next door has explained, to any of you
 var _replying := false           # next door is waiting for what you say
+var replies := []                # the numbers of the lines you can say to it
 var _gave := false               # you sent it the answer it needed
 var _its_misses := 0
 var _up := false                 # a question is up
@@ -1967,17 +1969,18 @@ func _talk(gen: int, what: Array) -> bool:
 	return _goes(gen)
 
 
-## Next door, out loud, where they can read it.
-func next_aloud(id: String, hold := -1.0) -> void:
+## Next door, out loud, where they can read it. how: "past", from behind you.
+func next_aloud(id: String, hold := -1.0, how := "") -> void:
 	_mark(id)
 	world.neighbour_speak(1.2 + 0.04 * T(id).length())
-	await hud.next_aloud(T(id), hold)
+	await hud.next_aloud(T(id), hold, how)
 
 
 ## You tell next door something: one to three lines to choose from. It waits for you. Returns which.
 func _tell_it(ids: Array) -> int:
 	_mark(ids[0])
 	_replying = true
+	replies = ids
 	sfx.blip("choice")
 	var rows := []
 	for id: String in ids:

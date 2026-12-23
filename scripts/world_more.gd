@@ -84,6 +84,14 @@ uniform float breath = 1.0;
 uniform float size = 1.0;
 uniform float late = 0.0;
 uniform vec2 hole = vec2(2.0, 4.0);
+uniform vec3 above : source_color = vec3(1.0);
+uniform float edge = 1000.0;        // a height in the world: over it, it is that other colour
+uniform float open = 0.0;           // 1: it is not in the hall, and no wall is between you
+uniform float foot = 0.0;           // how much of it is hidden from below
+uniform float thick = 46.0;         // metres
+uniform float haze = 1.0;           // the soft light round it
+uniform float crisp = 0.0;          // close to you, what is soft would be nothing but fog
+uniform float solid = 0.0;          // 1: nothing behind it is seen through the middle of it, only through its soft edge
 varying vec2 q;
 varying vec3 at;
 varying float aside;
@@ -97,7 +105,7 @@ void vertex() {
 	toward = clamp(dot(lean, to.xz / far), -0.6, 0.6);
 	q = VERTEX.xy;
 	// never so small that it is lost between two pixels
-	float big = size * max(1.0, far / 46.0);
+	float big = size * max(1.0, far / thick);
 	VERTEX = where + side * q.x * big + vec3(0.0, q.y * size, 0.0);
 	at = VERTEX;
 }
@@ -110,7 +118,7 @@ float noise(vec2 p) {
 }
 void fragment() {
 	// outside, it is only seen through the way out
-	if (at.z < -69.0 && CAMERA_POSITION_WORLD.z > -69.0) {
+	if (open < 0.5 && at.z < -69.0 && CAMERA_POSITION_WORLD.z > -69.0) {
 		vec3 ray = at - CAMERA_POSITION_WORLD;
 		vec3 wall = CAMERA_POSITION_WORLD + ray * ((-69.0 - CAMERA_POSITION_WORLD.z) / min(ray.z, -0.001));
 		if (abs(wall.x) > hole.x || wall.y > hole.y) discard;
@@ -118,24 +126,38 @@ void fragment() {
 	float tall = 1.9 * (1.0 - 0.25 * abs(toward));
 	float h = (q.y - 0.1) / tall;                  // 0 at its foot, 1 at the top of it
 	float k = clamp(h, 0.0, 1.0);
-	float mid = aside * pow(k, 1.6) + 0.035 * sin(clock * 2.1 - k * 3.4) * k + 0.02 * sin(clock * 3.7 - k * 5.0) * k;
+	float mid = aside * pow(k, 1.6) + (0.035 * sin(clock * 2.1 - k * 3.4) + 0.02 * sin(clock * 3.7 - k * 5.0)) * k * (1.0 - 0.6 * solid);
 	float x = q.x - mid;
 	// narrow below, widest at two thirds, and something round over that
 	float wide = mix(0.3, 1.0, smoothstep(0.0, 0.66, k));
 	wide *= sqrt(max(0.0, 1.0 - pow(max(0.0, (h - 0.57) / 0.29), 2.0)));
 	wide *= 0.24 * breath * (1.0 + 0.7 * toward * k);
 	float d = abs(x) / max(wide, 0.004);
-	float body = exp(-pow(d, 2.0) * 1.05) * smoothstep(-0.01, 0.24, h) * smoothstep(0.9, 0.74, h);
+	float body = exp(-pow(d, 2.0 + crisp) * 1.05) * smoothstep(-0.01, 0.24, h) * smoothstep(0.9, 0.74, h);
 	float over = length(vec2(x, (h - 0.885) * tall) / (vec2(0.14, 0.175) * breath * (1.0 + 0.5 * toward)));
-	body = 1.0 - (1.0 - body) * (1.0 - exp(-pow(over, 2.4) * 0.85));
+	body = 1.0 - (1.0 - body) * (1.0 - exp(-pow(over, 2.4 + 1.6 * crisp) * 0.85));
 	// what is left of it for a moment where it has just been has no shape any more
 	body = mix(body, exp(-pow(x / 0.24, 2.0)) * smoothstep(0.0, 0.45, h) * smoothstep(1.0, 0.5, h), late);
+	float up = smoothstep(0.15, 0.5, k);           // over its foot the floor is bright: less of it there
+	float core = solid * smoothstep(mix(0.38, 0.2, up), mix(0.9, 0.72, up), body) * min(amount * 1.3, 1.0) * mix(1.0, smoothstep(0.366, 0.49, k), foot);
 	float inner = noise(vec2(x * 3.0 + 3.0, q.y * 3.2 - clock * 1.5));
 	body *= 0.8 + 0.22 * inner + 0.16 * smoothstep(0.45, 0.8, k) + 0.25 * toward * k;
 	vec2 off = vec2(x, (h - clamp(h, 0.1, 0.9)) * tall);
 	float round_it = 0.2 * exp(-dot(off, off) * 5.0) * smoothstep(-0.1, 0.35, h + 0.05) + 0.05 * exp(-dot(off, off) * 1.3);
-	round_it *= 1.0 - smoothstep(1.0, 1.55, length(off));
-	ALBEDO = show(light_of(color) * (body + round_it) * amount * smoothstep(0.25, 0.6, distance(at, CAMERA_POSITION_WORLD)));" + TAIL
+	round_it *= haze * (1.0 - smoothstep(1.0, 1.55, length(off)));
+	round_it *= mix(1.0, smoothstep(-0.12, 0.12, h), step(0.5, open));
+	vec3 c = light_of(color);
+	float line = 0.0;
+	if (edge < 900.0) {
+		c = mix(c, light_of(above), smoothstep(edge - 0.02, edge + 0.02, at.y));
+		line = 0.75 * exp(-pow((at.y - edge) / 0.018, 2.0)) * smoothstep(0.02, 0.3, body + round_it);
+	}
+	body *= 1.0 - foot * (1.0 - smoothstep(0.349, 0.517, k));
+	ALBEDO = show(c * (body + round_it + line) * amount * smoothstep(0.25, 0.6, distance(at, CAMERA_POSITION_WORLD)));
+	ALPHA = max(hides(ALBEDO), core);
+	ALBEDO += ALPHA * DARK;
+}
+"
 
 # What it lights: seven metres of floor, and the lines on it.
 const TALL_FLOOR_SHADER := HEAD + "
@@ -144,6 +166,7 @@ uniform float amount = 0.0;
 uniform float flood = 0.0;          // for a second the whole square is that colour
 uniform float edge = -107.0;
 uniform vec2 hole = vec2(2.0, 4.0);
+uniform float beside = 1.0;         // on the floor of its own room
 varying vec3 at;
 void vertex() {
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -154,7 +177,7 @@ float box(vec2 p, vec4 r) {
 }
 void fragment() {
 	vec2 p = at.xz;
-	float ground = max(box(p, vec4(-11.0, -69.0, 11.0, -47.0)), box(p, vec4(-20.5, -68.0, -12.5, -60.0)));
+	float ground = max(box(p, vec4(-11.0, -69.0, 11.0, -47.0)), beside * box(p, vec4(-20.5, -68.0, -12.5, -60.0)));
 	float way = box(p, vec4(-38.0, edge - 90.0, 38.0, -69.0));
 	if (way > 0.0 && CAMERA_POSITION_WORLD.z > -69.0) {
 		vec3 ray = at - CAMERA_POSITION_WORLD;
@@ -240,9 +263,10 @@ const ROOMS_SHADER := HEAD + "
 uniform float level = 0.0;
 uniform float gone = -1.0;
 uniform float reach = 120.0;
+uniform float shown = 1.0;
 varying float light;
 void vertex() {
-	light = COLOR.r * INSTANCE_CUSTOM.b * smoothstep(INSTANCE_CUSTOM.r, INSTANCE_CUSTOM.r + 0.2, level) * (1.0 - smoothstep(INSTANCE_CUSTOM.g, INSTANCE_CUSTOM.g + 0.12, gone));
+	light = shown * COLOR.r * INSTANCE_CUSTOM.b * smoothstep(INSTANCE_CUSTOM.r, INSTANCE_CUSTOM.r + 0.2, level) * (1.0 - smoothstep(INSTANCE_CUSTOM.g, INSTANCE_CUSTOM.g + 0.12, gone));
 }
 void fragment() {
 	float far = length(VERTEX);
@@ -255,6 +279,7 @@ uniform float gone = -1.0;
 uniform float size = 2.0;
 uniform float least = 15.0;         // pixels
 uniform float power = 1.0;
+uniform float shown = 1.0;
 varying float light;
 varying vec2 q;
 void vertex() {
@@ -263,7 +288,7 @@ void vertex() {
 	float pixel = 2.0 * far / (VIEWPORT_SIZE.y * abs(PROJECTION_MATRIX[1][1]));
 	float big = max(size, least * pixel);
 	light = INSTANCE_CUSTOM.b * smoothstep(INSTANCE_CUSTOM.r + 0.06, INSTANCE_CUSTOM.r + 0.2, level) * (1.0 - smoothstep(INSTANCE_CUSTOM.g + 0.04, INSTANCE_CUSTOM.g + 0.12, gone));
-	light *= power * mix(1.6, 0.7, smoothstep(20.0, 190.0, far));
+	light *= shown * power * mix(1.6, 0.7, smoothstep(20.0, 190.0, far));
 	q = VERTEX.xy * 2.0;
 	POSITION = PROJECTION_MATRIX * vec4(mid + vec3(VERTEX.xy * big, 0.0), 1.0);
 }
@@ -412,6 +437,100 @@ void fragment() {
 	light += 0.35 * pow(1.0 - y, 2.0) * exp(-pow((x - 0.88) / 0.05, 2.0));
 	ALBEDO = show(light_of(color) * light * amount);" + TAIL
 
+# Everything between you and here is out of the way: only dark, and what is in front of it.
+const COVER_SHADER := "
+shader_type spatial;
+render_mode unshaded, blend_mix, fog_disabled, depth_draw_never, cull_disabled, shadows_disabled;
+uniform vec3 color : source_color = vec3(1.0);
+uniform float amount = 0.0;
+void fragment() {
+	ALBEDO = color;
+	ALPHA = amount;
+}
+"
+
+# A soft dark patch behind the big word, once it lies on a floor that is lit.
+const PATCH_SHADER := "
+shader_type spatial;
+render_mode unshaded, blend_mix, fog_disabled, depth_draw_never, cull_disabled, depth_test_disabled, shadows_disabled;
+uniform vec3 color : source_color = vec3(1.0);
+uniform float amount = 0.0;
+void fragment() {
+	vec2 q = abs(UV - 0.5) * 2.0;
+	ALBEDO = color;
+	ALPHA = amount * (1.0 - smoothstep(0.3, 1.0, q.x)) * (1.0 - smoothstep(0.2, 1.0, q.y));
+}
+"
+
+# The letters of the big word. r: how much of a pixel the letter covers. g: how deep inside its stroke that is,
+# 0 at the edge and 1 in the middle, whether the stroke is a thick one or a thin one.
+const THIN_SHADER := "
+shader_type spatial;
+render_mode unshaded, blend_mix, fog_disabled, depth_draw_never, cull_disabled, depth_test_disabled, shadows_disabled;
+uniform vec3 color : source_color = vec3(1.0);
+uniform sampler2D letter : filter_linear_mipmap, repeat_disable;
+uniform float width = 1.0;
+uniform float amount = 0.0;
+void fragment() {
+	vec2 at = texture(letter, UV).rg;
+	float from = 1.0 - width;
+	float inside = clamp((at.g - from) / max(fwidth(at.g), 0.02) + 0.5, 0.0, 1.0);
+	ALBEDO = color;
+	// as it stands it is as soft as the label it takes the place of
+	float whole = textureLod(letter, UV, mix(0.4, 1.0, smoothstep(0.85, 1.0, width))).r;
+	ALPHA = amount * whole * mix(inside, 1.0, smoothstep(0.88, 1.0, width));
+}
+"
+
+# Yellow light coming up the road: a soft front, and what trails behind it.
+const WAY_GLOW_SHADER := HEAD + "
+uniform float front = 0.0;
+uniform float amount = 0.0;
+uniform float edge = -107.0;
+uniform vec2 hole = vec2(2.0, 4.0);
+varying vec3 at;
+void vertex() {
+	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	float behind = at.z - front;                 // the front goes toward the edge
+	float light = behind < 0.0 ? exp(-behind * behind * 0.55) : exp(-behind * 0.16);
+	bool out_there = at.z < -69.0;
+	float wide = out_there ? 1.9 : 3.4;
+	light *= exp(-pow(at.x / wide, 2.0)) * smoothstep(edge - 1.0, edge + 1.5, at.z);
+	if (out_there != (CAMERA_POSITION_WORLD.z < -69.0)) {
+		vec3 ray = at - CAMERA_POSITION_WORLD;
+		float x = CAMERA_POSITION_WORLD.x + ray.x * ((-69.0 - CAMERA_POSITION_WORLD.z) / (abs(ray.z) < 0.001 ? 0.001 : ray.z));
+		light *= step(abs(x), hole.x);
+	}
+	light *= out_there ? 1.0 : step(abs(at.x), 11.0);
+	// the lines of the road take more of it than the ground between them
+	vec2 g = vec2(abs(abs(at.x) - 2.0), abs(fract((at.z + 69.0) * 0.5 + 0.5) - 0.5) * 2.0);
+	vec2 s = fwidth(at.xz) + 0.002;
+	vec2 l = (1.0 - smoothstep(s * 0.6, s * 1.8, g)) * clamp(0.02 / s, 0.25, 1.0);
+	light *= 0.5 + 1.6 * max(l.x, l.y * step(abs(at.x), 2.0)) * float(out_there);
+	ALBEDO = show(light_of(color) * light * amount);" + TAIL
+
+# What next door lights of its own floor, when its room stands in front of you out there.
+const NEAR_FLOOR_SHADER := HEAD + "
+uniform vec3 above : source_color = vec3(1.0);
+uniform float amount = 0.0;
+uniform float white = 0.0;
+varying vec2 at;
+void vertex() {
+	at = VERTEX.xz;
+}
+void fragment() {
+	float d = length(at - vec2(0.0, 3.2));
+	float light = 0.42 * exp(-d * d * 0.32) + 0.16 * exp(-d * d * 0.06);
+	vec2 e = vec2(4.0) - abs(at);
+	light *= smoothstep(0.0, 0.5, min(e.x, e.y + 0.45));
+	vec2 g = abs(fract(at + 0.5) - 0.5);
+	vec2 s = fwidth(at) + 0.002;
+	vec2 l = (1.0 - smoothstep(s * 0.5, s * 1.5, g)) * clamp(0.014 / s, 0.15, 1.0);
+	light *= 1.0 + 2.2 * max(l.x, l.y);
+	ALBEDO = show(mix(light_of(color), light_of(above), white) * light * amount);" + TAIL
+
 const TALL_OVER := 1.5                     # metres too far
 const TALL_STEP := 1.9                     # one step
 const ROOM_MID := Vector3(-16.5, 2.5, -64)  # the exact middle of next door's room
@@ -425,6 +544,27 @@ const ROWS_FAR := 92.0
 const ROWS_WIDE := 14                        # to either side
 const ROWS_HIGH := 11
 const FIRST_MOST := 900
+const STAND_FULL := 3.4                      # from further off than this it is drawn larger
+const STAND_MOST := 1.75
+const WALL_FREE := 0.45                      # its middle is so far in front of a wall, at least
+const WORD_ASIDE := 0.35                     # you look this far past the way out, and the word comes up where you look (20 degrees)
+const THIN_FINE := 2                         # the letters that get thinner are measured this much finer
+const LEAN := 0.2                            # metres its head is ahead of its foot when it hurries: 6 degrees
+const ONLY_ROOMS := 0.04                     # so much is left of the rooms round the hall while next door is with you
+const HERE := 2.1                            # how far off it stops when it has come back to you
+const WALL_STAND := -11.42                   # in its own room, and no nearer
+const LINE_FONT := 48                        # the lines round it
+const BACK_FAR := 60.0                       # how far behind you the two rooms are
+const BACK_TALL := 6.2                       # and next door in it, so that you know who it is
+const BACK_BIG := 5.0                        # and how much larger than they were
+const NEAR_WALL := 2.05                      # outside: the wall it stands behind
+const NEAR_AT := 2.35                        # and how far off it stands
+const NEAR_YELLOW := Color("#ffe887")         # as bright as it can be, and still no other colour
+const NEAR_MID := Vector3(0, 2.5, -6.05)     # the exact middle of that room
+const AWAY_ACROSS := 40                      # so many of them, in the end
+const AWAY_UP := 14
+const AWAY_REACH: Array[Vector2i] = [Vector2i(2, 2), Vector2i(4, 4), Vector2i(5, 5), Vector2i(4, 4)]      # how far apart those can be that meet, four times
+const LAST_SIZE := 40.0                      # hud.gd's WORD_SIZE: as large as the first "I am." was
 
 var w: Node3D                              # the world
 var clock := 0.0
@@ -478,6 +618,27 @@ var tall_mats: Array[ShaderMaterial] = []
 var tall_late: Array[Vector3] = []
 var tall_floor: MeshInstance3D
 var tall_floor_mat: ShaderMaterial
+var tall_clock := 0.0                      # its own: it stops when it goes still
+var tall_still := 0.0
+var tall_big := 1.0
+var tall_hold := 0.0                       # your square is yellow for as long as it stands with you
+var tall_near := false                     # it has come back to you
+var tall_only := 0.0                       # the lights, rooms and signs round the hall have made way for it, and stay away
+var tall_rise := 0.0                       # how high the small light was that got up
+var tall_step := 0.0                       # which step it is in
+var tall_speed := 0.0
+var stand_v := 0.0
+var stand_solid := 0.0
+var stand_marks := true
+var words_beside := false
+var near_where := Vector3.ZERO
+var near_size := 1.0
+var word_way := Vector3.ZERO           # zero: the word is on the way out
+var thin_glyphs := {}                  # letter -> [texture, where its picture lies round the letter's middle], in pixels of OFFER_FONT
+var thin_jobs := []
+var thin_shader: Shader
+var word_patch: MeshInstance3D
+var word_patch_mat: ShaderMaterial
 var spill_mat: ShaderMaterial
 var spill_node: MeshInstance3D
 var door_light := 0.0                      # how much of the small light falls on the opening
@@ -613,6 +774,88 @@ var last_node: MeshInstance3D
 var last_mat: ShaderMaterial
 var last_view := Basis.IDENTITY
 var last_side := 1.0
+var last_now := ""                         # "", "mid" the old way, "left", "wait", "come", "stay", "word"
+var last_yaw := 0.0
+var last_pitch := 0.0
+var last_way := Vector3.FORWARD            # from your eye to it, once it has a place
+var last_from := Vector3.FORWARD
+var last_leash := false                    # it came to you, and stays with you
+var last_word_t := -1.0
+var last_word_for := 0.5
+var last_label: Label3D
+var last_dim := {}                         # lights that would lie on the word, and how much of each is hidden
+var last_alone_at := Vector3.ZERO
+
+# the lines round it
+var round_lines: Array[Dictionary] = []
+var round_t := 0.0
+var round_go := -1.0
+var round_for := 8.0
+
+# yellow light coming up the road
+var glows: Array[float] = []
+var glow_for: Array[float] = []
+var glow_from: Array[float] = []
+var glow_nodes: Array[MeshInstance3D] = []
+var glow_mats: Array[ShaderMaterial] = []
+var way_blocked := false
+
+# two rooms, a long way behind you
+var back_on := false
+var back_p := 0.0
+var back_rate := 1.0
+var back_root: Node3D
+var back_cover: MeshInstance3D
+var back_cover_mat: ShaderMaterial
+var back_mats: Array[ShaderMaterial] = []  # yours, next door's
+var back_fig: MeshInstance3D
+var back_fig_mat: ShaderMaterial
+var back_beam: MeshInstance3D
+var back_beam_mat: ShaderMaterial
+var back_got := -1.0                       # seconds since the light has got to it
+
+# outside: its room, as close as it was at the wall
+var near_on := false
+var near_t := 0.0
+var near_for := 2.0
+var near_look := 0.0
+var near_root: Node3D
+var near_fig: MeshInstance3D
+var near_fig_mat: ShaderMaterial
+var near_floor: MeshInstance3D
+var near_floor_mat: ShaderMaterial
+var near_glow: MeshInstance3D
+var near_glow_mat: ShaderMaterial
+var near_box: MeshInstance3D
+var near_box_mat: ShaderMaterial
+var near_col: Object
+var near_mm: MultiMesh
+var near_lights: MultiMesh
+var near_mat: ShaderMaterial
+var near_light_mat: ShaderMaterial
+var near_spots := PackedVector3Array()
+var near_comes := PackedFloat32Array()
+var near_shows := PackedFloat32Array()     # how much of its light you see at first. 0: next door stands before it
+var near_slots := PackedVector3Array()     # where they are in the end: to the side, up, how far
+var near_goes := PackedInt32Array()        # which of them each one goes to first
+var near_one := 0
+var near_up := 0.0                         # how bright it is: 1 as it can be
+var near_up_to := 0.0
+var near_up_rate := 1.0
+var near_edge_t := -1.0
+var near_edge_for := 4.0
+var near_mid_t := -1.0
+var near_mid_for := 2.0
+var near_done := false                     # it is one of the others
+var near_beam := 1.0
+var near_beam_to := 1.0
+var away_t := -1.0
+var away_for := 7.0
+var away_over := false
+var away_off := Vector3.ZERO
+var away_from := PackedVector3Array()
+var away_side := PackedFloat32Array()      # how far each row slides
+var away_groups: Array = []                # for each round: [who, from which slots, to which slots, when]
 
 
 func eye() -> Vector3:
@@ -637,6 +880,8 @@ func build(world: Node3D) -> void:
 	_build_light()
 	_build_rows()
 	_build_first()
+	_build_ends()
+	_build_near()
 	_build_warm()
 
 
@@ -647,8 +892,8 @@ func _build_warm() -> void:
 	warm.position = Vector3(0, -900, 0)
 	add_child(warm)
 	var one := _quad(Vector2.ONE)
-	var shaders: Array[Shader] = [solid_mat.shader, lid_mat.shader]
-	for key: String in ["marks", "wall_line", "tall", "tall_floor", "door_floor", "door_air", "wall_spill", "two", "sheet", "creep", "sink", "sink_end", "far_beam", "far_room", "glow_big", "glow", "glow_over", "kit_spill", "puddle", "gaze_wall", "gaze_floor_free"]:
+	var shaders: Array[Shader] = [solid_mat.shader, lid_mat.shader, back_cover_mat.shader, word_patch_mat.shader, thin_shader]
+	for key: String in ["marks", "wall_line", "tall", "tall_floor", "door_floor", "door_air", "wall_spill", "two", "sheet", "creep", "sink", "sink_end", "way_glow", "near_floor", "far_beam", "far_room", "glow_big", "glow", "glow_over", "kit_spill", "puddle", "gaze_wall", "gaze_floor_free"]:
 		if w._shaders.has(key):
 			shaders.append(w._shaders[key])
 	for sh in shaders:
@@ -757,7 +1002,7 @@ func _build_tall() -> void:
 	box.center_offset = Vector3(0, 1.3, 0)
 	for i in 4:
 		var m: ShaderMaterial = w._material("tall", TALL_SHADER, w.COL_NEXT)
-		m.render_priority = w.LAYER_LIGHT
+		m.render_priority = w.LAYER_LIGHT + int(i == 0)      # itself: over every line there is, and under every word
 		var node: MeshInstance3D = w._mesh_node(box, m, self)
 		node.custom_aabb = AABB(Vector3(-200, -5, -260), Vector3(400, 20, 400))
 		tall_nodes.append(node)
@@ -817,6 +1062,8 @@ func door_lamp(at: Vector3, light: float, tint: Color) -> void:
 		m.set_shader_parameter("lamp", Vector3(at.x, 0.2, at.z))
 		m.set_shader_parameter("amount", door_light)
 		m.set_shader_parameter("color", tint)
+	# close to it the air in the opening would be all you see, and then gone from one step to the next
+	door_air_mat.set_shader_parameter("amount", door_light * smoothstep(0.5, 6.0, eye().z - w.HALL_Z0))
 	door_floor_mat.set_shader_parameter("hole", hole)
 	door_air.scale.x = maxf(hole.x * 2.0, 0.01)
 
@@ -1022,6 +1269,177 @@ func _build_first() -> void:
 	_only_outside(first_node)
 
 
+## The word at the very end, the road, and the two rooms behind you.
+func _build_ends() -> void:
+	last_label = w._make_text(w._serif, w.OFFER_FONT, 0.004, Color(w.COL_NEXT, 0.0), w.LAYER_OFFER)
+	last_label.billboard = BaseMaterial3D.BILLBOARD_DISABLED
+	last_label.no_depth_test = true
+	last_label.visible = false
+	first_node.add_child(last_label)
+	last_label.layers = w.OUTSIDE_LAYER
+	first_mat.set_shader_parameter("doorway", 0.0)        # so that one of them can be dark
+
+	thin_shader = Shader.new()
+	thin_shader.code = THIN_SHADER
+	word_patch_mat = ShaderMaterial.new()
+	word_patch_mat.shader = Shader.new()
+	word_patch_mat.shader.code = PATCH_SHADER
+	word_patch_mat.set_shader_parameter("color", w._stored(w.COL_VOID))
+	word_patch_mat.render_priority = w.LAYER_OFFER - 1
+	word_patch = w._mesh_node(_quad(Vector2(2.5, 1.3)), word_patch_mat, self)
+	word_patch.visible = false
+
+	for i in 2:
+		var m: ShaderMaterial = w._material("way_glow", WAY_GLOW_SHADER, w.COL_NEXT)
+		var node: MeshInstance3D = w._mesh_node(_plane(Vector2(20, 156)), m, self)
+		node.position = Vector3(0, 0.0076, -125.0)
+		node.sorting_offset = 510.0             # out there it lies on what is black
+		node.visible = false
+		glow_mats.append(m)
+		glow_nodes.append(node)
+		glows.append(-1.0)
+		glow_for.append(1.0)
+		glow_from.append(0.0)
+
+	back_root = Node3D.new()
+	add_child(back_root)
+	back_cover_mat = ShaderMaterial.new()
+	back_cover_mat.shader = Shader.new()
+	back_cover_mat.shader.code = COVER_SHADER
+	back_cover_mat.set_shader_parameter("color", w._stored(w.COL_VOID))
+	back_cover_mat.render_priority = 7
+	back_cover = w._mesh_node(_quad(Vector2(400, 80)), back_cover_mat, self)
+	back_cover.position = Vector3(0, 40.0, w.HALL_Z0 - 0.3)
+	var s := []
+	w._box_segs(s, Vector3(-4, 0, -4), Vector3(4, 5, 4))
+	for k: float in [-2.0, 0.0, 2.0]:
+		s.append([Vector3(k, 0, -4), Vector3(k, 0, 4), 0.3])
+		s.append([Vector3(-4, 0, k), Vector3(4, 0, k), 0.3])
+	var box: ArrayMesh = w._line_mesh(s, false)
+	for side: float in [1.0, -1.0]:
+		var m: ShaderMaterial = w._material("far_room", w.FAR_ROOM_SHADER, w.COL_WIRE if side > 0.0 else w.COL_COLD)
+		m.set_shader_parameter("level", 1.0)
+		m.set_shader_parameter("reach", 600.0)
+		m.render_priority = 8
+		var node: MeshInstance3D = w._mesh_node(box, m, back_root)
+		node.scale = Vector3.ONE * BACK_BIG
+		node.position = Vector3(side * 4.4 * BACK_BIG, 0, 2.0 * BACK_BIG)
+		back_mats.append(m)
+	back_beam_mat = w._material("far_beam", FAR_BEAM_SHADER, w.COL_COLD)
+	back_beam_mat.render_priority = 8
+	var tall := QuadMesh.new()
+	tall.size = Vector2(2.4 * BACK_TALL, 70)
+	tall.center_offset = Vector3(0, 35, 0)
+	back_beam = w._mesh_node(tall, back_beam_mat, back_root)
+	back_beam.position = Vector3(-4.4 * BACK_BIG, 0, 0)
+	back_fig_mat = w._material("tall", TALL_SHADER, w.COL_NEXT)
+	back_fig_mat.render_priority = 9
+	back_fig_mat.set_shader_parameter("solid", 1.0)
+	back_fig = _figure(back_fig_mat, self)
+	back_fig_mat.set_shader_parameter("size", BACK_TALL)
+
+
+## The same figure, by itself, anywhere.
+func _figure(m: ShaderMaterial, parent: Node) -> MeshInstance3D:
+	var node: MeshInstance3D = w._mesh_node(tall_nodes[0].mesh, m, parent)
+	node.custom_aabb = AABB(Vector3(-400, -20, -400), Vector3(800, 100, 800))
+	m.set_shader_parameter("open", 1.0)
+	m.set_shader_parameter("thick", 100000.0)
+	node.visible = false
+	return node
+
+
+func _build_near() -> void:
+	near_root = Node3D.new()
+	add_child(near_root)
+	# rooms in rows behind each other, and no two rows alike, so that you see lights between them
+	var all := []
+	var behind: Array[float] = [0.0, 4.5, 1.9, -2.6, 3.7, -1.2, 4.9, 0.7]
+	for k in 8:
+		for i in range(-9, 10):
+			for j in 7:
+				var at := NEAR_MID + Vector3(9.0 * i + behind[k], 6.2 * j, -9.4 * k)
+				if absf(rad_to_deg(atan2(at.x, -at.z))) < 84.0:
+					all.append([at.length() - 100.0 * float(k == 0 and i == 0 and j == 0), at])
+	all.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	all.resize(AWAY_ACROSS * AWAY_UP)
+	near_mm = MultiMesh.new()
+	near_lights = MultiMesh.new()
+	for mm: MultiMesh in [near_mm, near_lights]:
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.use_custom_data = true
+		mm.mesh = rooms_mm.mesh if mm == near_mm else rooms_lights.mesh
+		mm.instance_count = all.size()
+		for i in all.size():
+			mm.set_instance_color(i, Color.WHITE)
+	near_one = 0
+	for i in all.size():
+		var at: Vector3 = all[i][1]
+		near_spots.append(at)
+		near_comes.append(0.0 if i == 0 else 0.75 * absi(hash(Vector2i(i, 77))) / 4294967295.0)
+		# in front of these stands next door
+		var x := at.x / -at.z
+		var y := (at.y - 1.6) / -at.z
+		near_shows.append(0.0 if absf(x) < 0.21 and y < 0.2 else 1.0 - smoothstep(20.0, 42.0, at.length()))
+	near_mat = w._material("more_rooms", ROOMS_SHADER, w.COL_WIRE)
+	near_mat.set_shader_parameter("reach", 46.0)
+	near_light_mat = w._material("more_room_lights", ROOM_LIGHT_SHADER, w.COL_INK)
+	for m: ShaderMaterial in [near_mat, near_light_mat]:
+		m.render_priority = w.LAYER_FLOOR
+	w._multi_node(near_mm, near_mat, near_root)
+	w._multi_node(near_lights, near_light_mat, near_root)
+	near_box_mat = w._material("far_room", w.FAR_ROOM_SHADER, w.COL_COLD)
+	near_box_mat.set_shader_parameter("level", 1.0)
+	near_box_mat.set_shader_parameter("reach", 400.0)
+	near_box = w._mesh_node(rooms_mm.mesh, near_box_mat, near_root)
+	near_box.position = NEAR_MID
+	near_floor_mat = w._material("near_floor", NEAR_FLOOR_SHADER, w.COL_NEXT)
+	near_floor_mat.set_shader_parameter("above", w.COL_INK)
+	near_floor = w._mesh_node(_plane(Vector2(8, 9)), near_floor_mat, near_root)
+	near_floor.position = Vector3(0, 0.0, NEAR_MID.z)
+	near_glow_mat = w._material("glow", w.GLOW_SHADER, w.COL_NEXT)
+	near_glow_mat.set_shader_parameter("core", 0.0)
+	near_glow_mat.render_priority = w.LAYER_REMAIN
+	near_glow = w._mesh_node(_quad(Vector2(9, 9)), near_glow_mat, near_root)
+	near_glow.position = Vector3(0, 1.25, -NEAR_AT)
+	near_fig_mat = w._material("tall", TALL_SHADER, w.COL_NEXT)
+	near_fig_mat.render_priority = w.LAYER_LIGHT + 1
+	near_fig_mat.set_shader_parameter("solid", 1.0)
+	near_fig = _figure(near_fig_mat, self)
+	near_fig.layers = w.OUTSIDE_LAYER
+	near_col = w._make_column(1.15, 5.0)
+	near_col.shaft.layers = w.OUTSIDE_LAYER
+	near_col.disc.layers = w.OUTSIDE_LAYER
+	_only_outside(near_root)
+	_build_away()
+
+
+## Where all of them are in the end: hundreds of directions, none of them the middle, and for each
+## room the one that is nearest to where it would be if it only went away.
+func _build_away() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 380
+	var wide := deg_to_rad(82.0)
+	for c in AWAY_ACROSS:
+		for r in AWAY_UP:
+			var az := lerpf(-wide, wide, (c + 0.5 + 0.5 * float(r % 2) - 0.25 + rng.randf_range(-0.3, 0.3)) / AWAY_ACROSS)
+			var up := (r + 0.5 + rng.randf_range(-0.33, 0.33)) / AWAY_UP
+			near_slots.append(Vector3(az, deg_to_rad(lerpf(-1.0, 47.0, pow(up, 1.12))), log(rng.randf_range(80.0, 165.0))))
+	var order := range(near_spots.size())
+	var gone := PackedVector3Array()
+	for at in near_spots:
+		var far := at + Vector3(0, 0, -34.0)
+		gone.append(Vector3(atan2(far.x, -far.z), atan2(far.y - 1.6, Vector2(far.x, far.z).length()), 0))
+	order.sort_custom(func(a: int, b: int) -> bool: return gone[a].x < gone[b].x)
+	near_goes.resize(near_spots.size())
+	for c in AWAY_ACROSS:
+		var column := order.slice(c * AWAY_UP, (c + 1) * AWAY_UP)
+		column.sort_custom(func(a: int, b: int) -> bool: return gone[a].y < gone[b].y)
+		for r in AWAY_UP:
+			near_goes[column[r]] = c * AWAY_UP + r
+
+
 # ---------------------------------------------------------------- everything back to nothing
 
 func clear() -> void:
@@ -1036,6 +1454,18 @@ func clear() -> void:
 	tall_now = ""
 	tall_light = 0.0
 	tall_flood = 0.0
+	tall_hold = 0.0
+	tall_near = false
+	tall_only = 0.0
+	tall_still = 0.0
+	tall_big = 1.0
+	words_beside = false
+	lines_off()
+	for i in glows.size():
+		glows[i] = -1.0
+	way_blocked = false
+	back_off()
+	near_off()
 	rooms_level = 0.0
 	rooms_to = 0.0
 	rooms_gone = -1.0
@@ -1085,6 +1515,11 @@ func tick(dt: float) -> void:
 	_tick_light(dt)
 	_tick_rows(dt)
 	_tick_first(dt)
+	_tick_lines(dt)
+	_tick_glows(dt)
+	_tick_back(dt)
+	_tick_near(dt)
+	_thin_work(2000)
 	if warm and dt > 0.0 and w._has_camera():
 		warm_frames += 1
 		if warm_frames > 3:
@@ -1253,17 +1688,182 @@ func tall_go(seconds: float) -> void:
 
 
 func tall_position() -> Vector3:
-	return tall_at + Vector3(tall_lean.x, 1.75, tall_lean.y)
+	return tall_at + Vector3(tall_lean.x, 1.75, tall_lean.y) * Vector3(1.0, tall_big, 1.0)
+
+
+## One step too far, over the edge. Then all the way back, to you.
+func tall_return(seconds: float) -> void:
+	if tall_now == "" or _stands():
+		return
+	tall_you = eye() * Vector3(1, 0, 1)
+	tall_near = true
+	var mine := _tall_go("return", seconds)
+	tall_over = _in_view(_edge().z - TALL_STEP - 0.6)
+	tall_b = _with_you(HERE)
+	if seconds <= 0.0:
+		tall_hold = 1.0
+		tall_only = 1.0
+		tall_calm = 0.2
+		_tall_there("here")
+		return
+	await _tall_wait("return", mine)
+
+
+## In front of you, on the way out: where the big word is, and behind it. And in front of the wall.
+func _with_you(off: float) -> Vector3:
+	return tall_you + _word_ahead(tall_you) * off * wall_near(tall_you)
+
+
+## 1, or less if there is a wall where next door would stand: so much nearer to you it stands, and so much smaller
+## it is, and the word with it. In the picture that is all the same.
+func wall_near(from: Vector3) -> float:
+	var way := _word_ahead(from)
+	var room := 100.0
+	if absf(way.x) > 0.01:
+		room = minf(room, (11.0 * signf(way.x) - from.x) / way.x - WALL_FREE / absf(way.x))
+	if absf(way.z) > 0.01:
+		room = minf(room, ((w.HALL_Z0 if way.z < 0.0 else -47.0) - from.z) / way.z - WALL_FREE / absf(way.z))
+	return clampf(room / HERE, 0.35, 1.0)
+
+
+## Where the word of word_rise() comes up. The way out, or, for somebody who looks somewhere else, the middle
+## of what they see.
+func word_place(before_you: bool) -> void:
+	word_way = Vector3.ZERO
+	if before_you and w._has_camera():
+		var look := -w.camera.global_basis.z as Vector3
+		look.y = 0.0
+		if look.length() > 0.05 and look.angle_to(_way_ahead(eye())) > WORD_ASIDE:
+			word_way = look.normalized()
+
+
+func _word_ahead(from: Vector3) -> Vector3:
+	return word_way if word_way != Vector3.ZERO else _way_ahead(from)
+
+
+## Out there it is where you see it through the way out, and only in here does it go to where it goes.
+func _through(p: Vector3) -> Vector3:
+	return Vector3(lerpf(_in_view(p.z).x, p.x, smoothstep(-68.5, -63.5, p.z)), p.y, p.z)
+
+
+## The way from far off to a place beside you, without going through you: straight to where it would touch the
+## circle it stands on, and then round. part: 0 far off, 1 there.
+func _round_you(far: Vector3, near: Vector3, part: float) -> Vector3:
+	var a := far - tall_you
+	var b := near - tall_you
+	a.y = 0.0
+	b.y = 0.0
+	var turn := a.signed_angle_to(b, Vector3.UP)
+	var r := b.length()
+	var straight := acos(clampf(r / maxf(a.length(), r), 0.0, 1.0))
+	if absf(turn) <= straight or r < 0.1:
+		return _through(far.lerp(near, part))
+	var touch := tall_you + a.normalized().rotated(Vector3.UP, signf(turn) * straight) * r
+	var first := far.distance_to(touch)
+	var second := (absf(turn) - straight) * r
+	var gone := part * (first + second)
+	if gone < first:
+		return _through(far.lerp(touch, gone / first))
+	return tall_you + a.normalized().rotated(Vector3.UP, signf(turn) * (straight + (gone - first) / r)) * r
+
+
+func _way_ahead(from: Vector3) -> Vector3:
+	var out := Vector3(-from.x, 0, -69.0 - from.z)
+	return out.normalized() if out.length() > 0.5 else Vector3.FORWARD
+
+
+## How far the big word has made room for it: it sinks, smaller, until all of next door can be seen over it.
+func word_low() -> float:
+	if not tall_near:
+		return 0.0
+	return 1.0 - smoothstep(4.5, 15.0, w._flat_distance(tall_at, eye()))
+
+
+## Next door's light gets up, inside its own room, and comes to the wall.
+func next_stands(on: bool, seconds: float) -> void:
+	if on:
+		if tall_now == "up":
+			await _tall_wait("up", token)
+			return
+		if tall_now != "" and tall_now != "down" or not w._next_on and not w._trade_on:
+			return
+		if tall_now == "":
+			stand_solid = solid_to
+			stand_marks = marks_on
+		solid_to = 0.0
+		solid_rate = 2.0 / maxf(seconds, 0.002)
+		marks_on = false
+		marks_rate = solid_rate
+		tall_you = eye() * Vector3(1, 0, 1)
+		var from: Vector3 = w._next_light.position
+		var again := tall_now == "down"
+		if not again:
+			tall_p = Vector3(minf(from.x, WALL_STAND), 0, from.z)
+			tall_at = tall_p
+			tall_rise = from.y
+			tall_light = 0.0
+			tall_lean = Vector2.ZERO
+			tall_lean_v = Vector2.ZERO
+			for i in tall_late.size():
+				tall_late[i] = tall_p
+		tall_still = 0.0
+		stand_v = 0.0
+		var mine := _tall_go("up", seconds)
+		tall_b = _at_wall()
+		if seconds <= 0.0:
+			solid = 0.0
+			marks_p = 0.0
+			_tall_there("wall")
+			return
+		await _tall_wait("up", mine)
+		return
+	if not _stands():
+		return
+	solid_to = stand_solid
+	marks_on = stand_marks
+	marks_rate = 1.0 / maxf(seconds, 0.001)
+	solid_rate = marks_rate
+	w._next_light.position = tall_at + Vector3(0, 1.2, 0)
+	var mine := _tall_go("down", seconds)
+	if seconds <= 0.0:
+		solid = solid_to
+		marks_p = float(marks_on)
+		_tall_away()
+		w._now()
+		return
+	await _tall_wait("down", mine)
+
+
+func _stands() -> bool:
+	return tall_now in ["up", "wall", "down"]
+
+
+## Opposite you, as close as the wall lets it.
+func _at_wall() -> Vector3:
+	return Vector3(WALL_STAND, 0, clampf(eye().z, -67.1, -60.9))
+
+
+## How much of the small light in there is the figure now.
+func stands_light() -> float:
+	var u := clampf(tall_t / tall_for, 0.0, 1.0)
+	match tall_now:
+		"up":
+			return smoothstep(0.0, 0.22, u)
+		"wall":
+			return 1.0
+		"down":
+			return 1.0 - smoothstep(0.55, 1.0, u)
+	return 0.0
 
 
 ## It is where it was going, in this frame.
-func _tall_there() -> void:
+func _tall_there(now := "stand") -> void:
 	tall_p = tall_b
 	tall_at = tall_b
 	tall_light = 1.0
 	for i in tall_late.size():
 		tall_late[i] = tall_b
-	tall_now = "stand"
+	tall_now = now
 	w._now()
 
 
@@ -1271,6 +1871,27 @@ func _tall_away() -> void:
 	tall_now = ""
 	tall_light = 0.0
 	tall_flood = 0.0
+	tall_hold = 0.0
+	tall_near = false
+	tall_still = 0.0
+	tall_big = 1.0
+
+
+## Above its head, or beside it if that is not on the screen any more. Never on it.
+func by_head(foot: Vector3, size: float, beside := false) -> Vector3:
+	var over: Vector3 = w._clear_over(foot + Vector3(0, 1.95 * size, 0))
+	if not w._has_camera():
+		return over
+	var far: float = maxf(w._flat_distance(eye(), foot), 0.3)
+	var up := rad_to_deg(atan2(over.y - eye().y, far))
+	words_beside = beside or up > (26.0 if words_beside else 30.0)
+	if not words_beside:
+		return over
+	var right: Vector3 = w.camera.global_basis.x
+	right.y = 0.0
+	right = right.normalized()
+	var side := -1.0 if right.dot(foot - eye()) > 0.15 * far else 1.0
+	return foot + Vector3(0, 1.62 * size, 0) + right * side * (0.36 * size + 0.3 * far)
 
 
 func _tick_tall(dt: float) -> void:
@@ -1281,6 +1902,7 @@ func _tick_tall(dt: float) -> void:
 	if not there:
 		return
 	tall_t += dt
+	tall_clock += dt * (1.0 - tall_still)
 	var u := clampf(tall_t / tall_for, 0.0, 1.0)
 	var you := eye()
 	you.y = 0.0
@@ -1288,6 +1910,8 @@ func _tick_tall(dt: float) -> void:
 	var calm := 1.0
 	var size := 1.0
 	var fade := 1.0
+	var high := 0.0
+	var foot := 0.0
 	tall_flood = 0.0
 	match tall_now:
 		"come":
@@ -1305,7 +1929,15 @@ func _tick_tall(dt: float) -> void:
 			var off := absf(tall_t - tall_for * 0.5)
 			tall_flood = 1.0 - smoothstep(0.5, 0.85, off)
 		"to":
-			tall_p = w._too_far(tall_a, tall_over, tall_b, u)
+			var far := tall_a.distance_to(tall_b)
+			if far / tall_for > 1.4:
+				tall_p = w._too_far(tall_a, tall_over, tall_b, u)
+			else:
+				# a walk, one step after the other. It is in no hurry to go
+				var steps := clampf(roundf(far / 0.62), 1.0, maxf(1.0, tall_for * 1.7))
+				var x := u * steps
+				tall_p = tall_a.lerp(tall_b, minf(1.0, (floorf(x) + smoothstep(0.0, 1.0, fposmod(x, 1.0) / 0.78)) / steps))
+				calm = 0.35
 		"turn":
 			calm = 0.45
 		"back":
@@ -1321,38 +1953,116 @@ func _tick_tall(dt: float) -> void:
 			else:
 				tall_p = tall_over.lerp(tall_b, smoothstep(0.0, 1.0, clampf((tall_t - 2.9) / 1.0, 0.0, 1.0)))
 				calm = 0.6
+		"return":
+			# over the edge, a stop, and then it hurries, all the way
+			if u < 0.28:
+				tall_p = tall_a.lerp(tall_over, 1.0 - pow(1.0 - u / 0.28, 1.8))
+			elif u < 0.4:
+				tall_p = tall_over
+				calm = 0.25
+			elif u < 0.9:
+				var k := (u - 0.4) / 0.5
+				var part := lerpf(smoothstep(0.0, 1.0, k), 1.0 - pow(1.0 - k, 2.2), 0.72)
+				if word_way == Vector3.ZERO:
+					tall_p = tall_over.lerp(_with_you(HERE - 0.45), part)
+				else:
+					tall_p = _round_you(tall_over, tall_b, part)
+					tall_p += (tall_you - tall_p).normalized() * 0.45 * wall_near(tall_you) * smoothstep(0.8, 1.0, part)
+				calm = 0.4
+			else:
+				tall_p = _with_you(HERE - 0.45).lerp(tall_b, smoothstep(0.0, 1.0, (u - 0.9) / 0.1))
+				calm = 0.25
+			if u > 0.4:
+				tall_hold = maxf(tall_hold, 1.0 - smoothstep(3.0, 14.0, tall_p.distance_to(you)))
+		"here":
+			tall_p = tall_b
+			tall_hold = move_toward(tall_hold, 1.0, dt / 0.6)
+			calm = 0.2
+		"up":
+			# it gets up from where it was, and then it comes
+			var k := smoothstep(0.0, 0.36, u)
+			size = lerpf(0.3, 1.0, k)
+			high = lerpf(tall_rise - 0.9 * size, 0.0, k)
+			tall_b = _at_wall()
+			tall_p = tall_a.lerp(tall_b, smoothstep(0.0, 1.0, clampf((u - 0.3) / 0.7, 0.0, 1.0)))
+			tall_light = maxf(tall_light, smoothstep(0.0, 0.2, u))
+			calm = 0.2
+		"wall":
+			# wherever you go along it, it is opposite. A little too far each time, and back
+			var pull: float = (_at_wall().z - tall_p.z) * 15.0 - stand_v * 4.4
+			var step := minf(dt, 0.05)
+			stand_v = (stand_v + pull * step) * (1.0 - tall_still)
+			tall_p.x = WALL_STAND
+			tall_p.z = clampf(tall_p.z + stand_v * step, -67.4, -60.6)
+			calm = 0.16
+			var lit: bool = w._gaze_state == "leaving" and w._flat_distance(w._spot_at, tall_p) < 1.2
+			tall_still = move_toward(tall_still, float(lit), dt / 0.5)
+		"down":
+			var k := smoothstep(0.3, 1.0, u)
+			size = lerpf(1.0, 0.3, k)
+			high = lerpf(0.0, 1.2 - 0.9 * size, k)
+			fade = 1.0 - smoothstep(0.6, 1.0, u)
+			calm = 0.16
+			tall_still = move_toward(tall_still, 0.0, dt / 0.3)
 		"go":
-			tall_p = tall_a.lerp(tall_b, u * u * (1.6 - 0.6 * u))
+			tall_p = _round_you(tall_b, tall_a, 1.0 - u * u * (1.6 - 0.6 * u)) if tall_near else tall_a.lerp(tall_b, u * u * (1.6 - 0.6 * u))
 			size = lerpf(1.0, 0.5, smoothstep(0.2, 1.0, u))
 			fade = 1.0 - smoothstep(0.86, 1.0, u)
-	if u >= 1.0 and tall_now in ["come", "past", "to", "back", "edge"]:
+			tall_hold = minf(tall_hold, 1.0 - smoothstep(0.3, 9.0, tall_p.distance_to(tall_a)))
+	tall_flood = maxf(tall_flood, 0.24 * tall_hold)
+	if tall_near:
+		tall_only = maxf(tall_only, tall_hold)
+		size *= lerpf(1.0, 1.16, tall_hold)
+		foot = tall_hold                        # there the word is
+		var by := lerpf(wall_near(tall_you), 1.0, smoothstep(HERE, HERE + 2.5, tall_p.distance_to(you)))
+		size *= by
+		high += eye().y * (1.0 - by)            # smaller, but not lower: its foot is not to be seen there
+	if _stands():
+		# from across the hall it is a little larger than the distance would have it
+		var off: float = w._flat_distance(eye(), tall_p)
+		size *= clampf(off / STAND_FULL, 1.0, STAND_MOST)
+	if u >= 1.0 and tall_now in ["return", "up"]:
+		tall_now = "here" if tall_now == "return" else "wall"
+	elif u >= 1.0 and tall_now in ["come", "past", "to", "back", "edge"]:
 		tall_now = "stand"
-	elif u >= 1.0 and tall_now == "go":
+	elif u >= 1.0 and tall_now in ["go", "down"]:
 		_tall_away()
 		_tick_tall(0.0)
 		return
 	tall_light = move_toward(tall_light, 1.0, dt / 0.8)
 	tall_calm = lerpf(tall_calm, calm, 1.0 - exp(-dt * 3.0))
 	# it is never still: two slow swings that never fall in step, and a shorter one
-	var c := clock
+	var c := tall_clock
 	var sway := Vector3(0.6 * sin(c * 1.13) + 0.4 * sin(c * 1.93 + 1.0), 0, 0.6 * sin(c * 0.87 + 2.0) + 0.4 * sin(c * 1.61)) * 0.4 * tall_calm
 	if tall_now == "past":
 		sway *= 0.35                       # it does not go through you
+	elif _stands():
+		sway.x = -absf(sway.x) * 0.5       # and not through the wall
+	# it goes up and down a little with every step
+	var pace := was.distance_to(tall_p) / dt if dt > 0.0 else tall_speed
+	tall_speed = lerpf(tall_speed, pace, 1.0 - exp(-dt * 5.0))
+	tall_step = fposmod(tall_step + dt * clampf(tall_speed / 0.8, 0.0, 2.6), 2.0)
+	high += 0.05 * absf(sin(PI * tall_step)) * smoothstep(0.15, 0.9, tall_speed)
+	tall_big = size
 	var old := tall_at
 	tall_at = tall_p + sway
-	tall_at.y = 0.035 * sin(c * 1.9) * size
+	tall_at.y = 0.035 * sin(c * 1.9) * size * (1.0 - 0.7 * float(_stands())) + high
 	if dt > 0.0:
 		var speed := (tall_at - old) / dt
+		speed.y = 0.0
 		tall_vel = tall_vel.lerp(speed, 1.0 - exp(-dt * 7.0))
-		tall_want = Vector2(tall_vel.x, tall_vel.z) * 0.15
+		# only a little, however fast it goes, and not at all when it stands
+		tall_want = (Vector2(tall_vel.x, tall_vel.z) * 0.15).limit_length(LEAN)
 		if tall_now == "turn":
 			tall_want += Vector2(you.x - tall_at.x, you.z - tall_at.z).normalized() * 0.42
 		elif tall_now == "back":
 			tall_want += Vector2(you.x - tall_at.x, you.z - tall_at.z).normalized() * 0.2
+		elif tall_now in ["here", "wall"]:
+			tall_want += Vector2(you.x - tall_at.x, you.z - tall_at.z).normalized() * 0.07 * (1.0 - tall_still)
 		tall_want = tall_want.limit_length(0.55)
 		# the head goes first, and is late to stop
 		var step := minf(dt, 0.05)
-		tall_lean_v += ((tall_want - tall_lean) * 46.0 - tall_lean_v * 6.5) * step
+		tall_lean_v += ((tall_want - tall_lean) * 46.0 - tall_lean_v * (13.6 if tall_now in ["here", "wall", "stand", "return"] else 8.0)) * step
 		tall_lean += tall_lean_v * step
 		if was.distance_to(tall_p) > 6.0:
 			tall_lean = Vector2.ZERO
@@ -1374,15 +2084,21 @@ func _tick_tall(dt: float) -> void:
 		m.set_shader_parameter("breath", (1.0 + 0.05 * sin(c * 1.45)))
 		m.set_shader_parameter("size", size)
 		m.set_shader_parameter("hole", hole)
-		m.set_shader_parameter("amount", light if i == 0 else light * 0.2 / i * clampf(off * 1.5, 0.0, 1.0))
+		m.set_shader_parameter("foot", foot)
+		m.set_shader_parameter("haze", lerpf(1.0, 0.55, tall_hold))
+		m.set_shader_parameter("crisp", 0.75 * tall_hold)
+		m.set_shader_parameter("solid", 1.0 - smoothstep(6.0, 12.0, w._flat_distance(tall_at, eye())) if i == 0 else 0.0)
+		# in front of you it is not brighter than you can see who it is
+		m.set_shader_parameter("amount", light * lerpf(1.0, 0.95, tall_hold) if i == 0 else light * 0.2 / i * clampf(off * 1.5, 0.0, 1.0))
 	tall_floor_mat.set_shader_parameter("where", tall_at)
 	tall_floor_mat.set_shader_parameter("amount", light * size)
 	tall_floor_mat.set_shader_parameter("flood", tall_flood)
 	tall_floor_mat.set_shader_parameter("edge", w._out_z)
 	tall_floor_mat.set_shader_parameter("hole", hole)
+	tall_floor_mat.set_shader_parameter("beside", 1.0 - tall_only)
 	# and what it throws on the walls, with you standing in it
 	var indoors := smoothstep(-72.0, -66.0, tall_at.z)
-	var warm := light * indoors * lerpf(0.1, 1.15, tall_flood)
+	var warm := light * indoors * lerpf(0.1, 1.15, tall_flood) * lerpf(1.0, 0.7, tall_hold)
 	if warm > 0.0:
 		w._thrown.visible = true
 		w._thrown_mat.set_shader_parameter("you", eye())
@@ -1428,6 +2144,7 @@ func rooms_go(seconds: float) -> void:
 
 
 func _tick_rooms(dt: float) -> void:
+	w._thought_mat.set_shader_parameter("shown", 1.0 - tall_only)
 	rooms_level = move_toward(rooms_level, rooms_to, dt * rooms_rate)
 	if rooms_gone >= 0.0:
 		rooms_gone += dt * rooms_gone_rate
@@ -1442,6 +2159,8 @@ func _tick_rooms(dt: float) -> void:
 	for m: ShaderMaterial in [rooms_mat, rooms_light_mat]:
 		m.set_shader_parameter("level", rooms_level)
 		m.set_shader_parameter("gone", rooms_gone)
+	rooms_mat.set_shader_parameter("shown", lerpf(1.0, ONLY_ROOMS, tall_only))
+	rooms_light_mat.set_shader_parameter("shown", 1.0 - tall_only)
 
 
 # ---------------------------------------------------------------- LAB 1, LAB 2
@@ -1449,7 +2168,7 @@ func _tick_rooms(dt: float) -> void:
 func _tick_answers(dt: float) -> void:
 	answers_rise = move_toward(answers_rise, float(answers_on), dt * answers_rate)
 	var y := lerpf(-1.4, 0.0, smoothstep(0.0, 1.0, answers_rise))
-	var seen := smoothstep(0.7, 1.0, answers_rise)
+	var seen := smoothstep(0.7, 1.0, answers_rise) * (1.0 - tall_only)
 	for i in answers.size():
 		var root: Node3D = answers[i][0]
 		root.visible = answers_rise > 0.0
@@ -1823,7 +2542,7 @@ func _tick_light(dt: float) -> void:
 			word_left = move_toward(word_left, 0.0, dt / 1.2)
 			if word_left <= 0.0:
 				word_t = -1.0
-		word_col.show_at(word_at, 1.25 * word_left, lerpf(w.HALL_H, 0.0, minf(1.0, k * k * 1.02)))
+		word_col.show_at(word_at, 1.25 * word_left * lerpf(1.0, 0.12, word_low()), lerpf(w.HALL_H, 0.0, minf(1.0, k * k * 1.02)))
 	else:
 		word_col.off()
 	# and down
@@ -2003,6 +2722,12 @@ func first_off() -> void:
 	first_mask = 0
 	first_on = false
 	last_t = -1.0
+	last_now = ""
+	last_leash = false
+	last_word_t = -1.0
+	last_dim.clear()
+	if last_label:
+		last_label.visible = false
 	first_seen.clear()
 	first_born.clear()
 	first_settled = 0
@@ -2043,6 +2768,7 @@ func _first_cast(spread_by: float) -> void:
 func last_light(seconds: float) -> void:
 	if not first_on:
 		return
+	last_now = "mid"
 	last_t = 0.0
 	last_for = maxf(seconds, 0.001)
 	last_view = w.camera.global_basis if w._has_camera() else Basis.IDENTITY
@@ -2053,6 +2779,78 @@ func last_light(seconds: float) -> void:
 	while first_on and last_t >= 0.0 and last_t < last_for and is_inside_tree():
 		await get_tree().process_frame
 
+
+## It comes in, too far, stops, hurries back, and waits on your left, where next door always was.
+## Until it has stopped it goes with you if you turn. After that it is where it is.
+func last_light_left(seconds: float) -> void:
+	if not first_on:
+		return
+	last_now = "left"
+	last_leash = false
+	last_t = 0.0
+	last_for = maxf(seconds, 0.001)
+	last_yaw = w._yaw_of(ahead())
+	last_pitch = _last_level()
+	if seconds <= 0.0:
+		last_way = _last_dir(LAST_LEFT)
+		last_t = last_for
+		last_now = "wait"
+		w._now()
+		return
+	while first_on and last_now == "left" and is_inside_tree():
+		await get_tree().process_frame
+
+
+## As high as you look, but not at the floor or over your head.
+func _last_level() -> float:
+	return clampf(asin(clampf(ahead().y, -1.0, 1.0)), -0.35, 0.35)
+
+
+## So far to the left of where you look, in degrees.
+func _last_dir(left: float, up := 0.0) -> Vector3:
+	return Vector3.FORWARD.rotated(Vector3.RIGHT, last_pitch + deg_to_rad(up)).rotated(Vector3.UP, last_yaw + deg_to_rad(left))
+
+
+func last_light_looked() -> bool:
+	return first_on and last_now in ["wait", "come", "stay", "word"] and ahead().angle_to(last_way) < deg_to_rad(15.0)
+
+
+## You did not turn. It comes to you, and stays where you look.
+func last_light_come(seconds: float) -> void:
+	if not first_on or not last_now in ["left", "wait"]:
+		return
+	last_now = "come"
+	last_leash = true
+	last_t = 0.0
+	last_for = maxf(seconds, 0.001)
+	last_from = last_way
+	if seconds <= 0.0:
+		last_way = ahead()
+		last_now = "stay"
+		w._now()
+		return
+	while first_on and last_now == "come" and is_inside_tree():
+		await get_tree().process_frame
+
+
+## It is this word, where it is.
+func last_light_word(text: String, seconds: float) -> void:
+	if not first_on or not last_now in ["left", "wait", "come", "stay"]:
+		return
+	last_now = "word"
+	last_word_t = 0.0
+	last_word_for = maxf(seconds, 0.001)
+	last_label.text = text
+	# as large as the first word was: that stands in the picture, so it is measured there
+	var high := 720.0
+	var fov := 70.0
+	if w._has_camera():
+		high = w.camera.get_viewport().get_visible_rect().size.y
+		fov = w.camera.fov
+	last_label.pixel_size = LAST_SIZE / high * 2.0 * tan(deg_to_rad(fov) * 0.5) * LAST_FAR / last_label.font_size
+	if seconds <= 0.0:
+		last_word_t = last_word_for
+		w._now()
 
 func _tick_first(dt: float) -> void:
 	first_node.visible = first_on
@@ -2083,6 +2881,9 @@ func _tick_first(dt: float) -> void:
 	last_node.visible = last_t >= 0.0
 	if last_t < 0.0:
 		return
+	if last_now != "mid":
+		_tick_last(dt)
+		return
 	last_t = last_t + move
 	var u := clampf(last_t / last_for, 0.0, 1.0)
 	if w._has_camera() and not held:
@@ -2096,3 +2897,929 @@ func _tick_first(dt: float) -> void:
 		at += Vector3(0.03 * sin(first_clock * 1.7), 0.03 * sin(first_clock * 2.3), 0)
 	last_node.position = eye() + last_view * at - first_mid
 	last_mat.set_shader_parameter("opacity", smoothstep(0.0, 0.06, u) * (1.0 if held else 1.0 + 0.12 * sin(first_clock * 2.1)) * 1.25)
+
+
+const LAST_FAR := 4.6                        # metres
+const LAST_LEFT := 75.0                      # degrees
+
+func _tick_last(dt: float) -> void:
+	last_t += dt                              # the others hold still. This one does not
+	var u := clampf(last_t / last_for, 0.0, 1.0)
+	var light := 1.0 + 0.16 * sin(clock * 2.6)
+	match last_now:
+		"left":
+			# out of the dark on that side, across what you see, a stop, and back further than it came
+			var follow := 1.0 - exp(-dt * 14.0)
+			last_yaw = lerp_angle(last_yaw, w._yaw_of(ahead()), follow)
+			last_pitch = lerpf(last_pitch, _last_level(), follow)
+			var at := 0.0
+			var up := 0.0
+			if u < 0.5:
+				var k := u / 0.5
+				var f := 1.0 - (1.0 - k) * (1.0 - k)
+				at = lerpf(62.0, -17.0, f)
+				up = -9.0 * (1.0 - f) + 5.0 * sin(PI * f)
+			elif u < 0.62:
+				at = -17.0 - 1.2 * sin((u - 0.5) / 0.12 * PI)
+			else:
+				var k := (u - 0.62) / 0.38
+				at = lerpf(-17.0, LAST_LEFT, clampf(smoothstep(0.0, 1.0, k) + 0.02 * sin(k * TAU * 3.0) * (1.0 - k), 0.0, 1.0))
+				up = 2.0 * sin(PI * k)
+			last_way = _last_dir(at, up)
+			light *= smoothstep(0.0, 0.08, u)
+			if u >= 1.0:
+				last_now = "wait"
+		"come":
+			var to := ahead()
+			var k := smoothstep(0.0, 1.0, u)
+			var a := last_from.angle_to(to)
+			var side := last_from.cross(to)
+			if side.length() < 0.001:
+				side = Vector3.UP
+			last_way = last_from.rotated(side.normalized(), a * k)
+			if u >= 1.0:
+				last_way = to
+				last_now = "stay"
+	if last_leash and last_now in ["stay", "word"]:
+		# it came because you did not turn to it. Now it does not let you lose it
+		var off := ahead().angle_to(last_way)
+		if off > LAST_LEASH:
+			last_way = ahead().slerp(last_way, LAST_LEASH / off).normalized()
+	var here := eye() + last_way * LAST_FAR
+	last_node.position = here - first_mid
+	var out := 0.0
+	if last_now == "word":
+		last_word_t += dt
+		var k := clampf(last_word_t / last_word_for, 0.0, 1.0)
+		out = smoothstep(0.0, 1.0, k)
+		# it draws together, and what it was is in the letters
+		light = lerpf(light, 1.7, minf(1.0, k * 4.0)) * (1.0 - smoothstep(0.25, 1.0, k))
+		last_label.visible = true
+		last_label.position = here - first_mid
+		last_label.basis = Basis.looking_at(last_way, Vector3.UP if absf(last_way.y) < 0.98 else Vector3.BACK)
+		last_label.modulate = Color(w.COL_NEXT, w._alpha(smoothstep(0.1, 0.8, k)))
+		_last_alone(out)
+	last_node.scale = Vector3.ONE * lerpf(1.0, 0.55, out)
+	last_node.visible = light > 0.001
+	last_mat.set_shader_parameter("opacity", 1.35 * light)
+
+
+const LAST_LEASH := 0.17                     # radians
+
+## No other light lies on the word, or next to it.
+func _last_alone(k: float) -> void:
+	if k >= 1.0 and last_way.is_equal_approx(last_alone_at):
+		for i in last_dim:
+			_first_dim(i, last_dim[i])
+		return
+	last_alone_at = last_way if k >= 1.0 else Vector3.ZERO
+	var from := eye()
+	var side := last_label.basis.x
+	var up := last_label.basis.y
+	var wide: float = w._serif.get_string_size(last_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, last_label.font_size).x * last_label.pixel_size * 0.5 / LAST_FAR
+	for i in first_mm.visible_instance_count:
+		var to := (first_mid + first_mm.get_instance_transform(i).origin - from).normalized()
+		var near := 0.0
+		if to.dot(last_way) > 0.5:
+			var x := maxf(0.0, absf(to.dot(side)) - wide)
+			var y := maxf(0.0, absf(to.dot(up)) - 0.03)
+			near = (1.0 - smoothstep(0.1, 0.2, Vector2(x, y).length())) * k
+		if near > 0.0:
+			last_dim[i] = near
+			_first_dim(i, near)
+		elif last_dim.has(i):
+			last_dim.erase(i)
+			_first_dim(i, 0.0)
+
+
+func _first_dim(i: int, by: float) -> void:
+	var data := first_mm.get_instance_custom_data(i)
+	first_mm.set_instance_custom_data(i, Color(data.r, by, 0, 0))
+
+
+# ---------------------------------------------------------------- what it once said, round it
+
+## Up to six lines round next door. None on its head or shoulders, on the word, or on each other.
+func lines_round(lines: PackedStringArray, seconds: float) -> void:
+	lines_off()
+	round_t = 0.0
+	round_go = -1.0
+	round_for = maxf(seconds, 0.001)
+	var from := eye()
+	var to := (tall_b if tall_near and tall_now != "go" else tall_at) - from if tall_now != "" else _word_ahead(from)
+	to.y = 0.0
+	var out := to.normalized() if to.length() > 0.5 else _word_ahead(from)
+	var right := out.cross(Vector3.UP).normalized()
+	# in the pixels of a picture 720 high, out from the middle: which side, how far off that, how high, how many metres
+	var spots := [[-1, 196.0, -128.0, 3.5], [1, 206.0, -34.0, 3.0], [-1, 176.0, -20.0, 2.6],
+		[1, 170.0, 74.0, 3.3], [-1, 206.0, 92.0, 3.0], [1, 178.0, -140.0, 2.7]]
+	var fov: float = w.camera.fov if w._has_camera() else 70.0
+	var f := 360.0 / tan(deg_to_rad(fov) * 0.5)
+	var view := Vector2(1280, 720)
+	if w._has_camera():
+		view = w.camera.get_viewport().get_visible_rect().size
+	var side := minf(360.0 * view.x / view.y, 660.0) - 26.0
+	for i in mini(lines.size(), spots.size()):
+		var s: Array = spots[i]
+		var em := [23.0, 22.0, 24.0, 22.0, 23.0, 24.0][i] as float
+		var text := lines[i]
+		var wide := _line_wide(text, em)
+		var room: float = side - s[1]
+		if wide > room:
+			text = _in_two(text, em)
+			wide = _line_wide(text, em)
+			if wide > room:
+				em *= room / wide
+				wide = room
+		var x: float = s[0] * (s[1] + wide * 0.5)
+		var l: Label3D = w._make_text(w._serif, LINE_FONT, em / f * s[3] / LINE_FONT, Color(w.COL_NEXT, 0.0), w.LAYER_TEXT)
+		l.no_depth_test = true
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		l.text = text
+		add_child(l)
+		# it keeps its place while its letters go
+		l.offset.x = -w._serif.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, LINE_FONT).x * 0.5
+		var at: Vector3 = from + (out + right * (x / f) - Vector3(0, s[2] / f, 0)) * s[3]
+		var size: Vector2 = w._serif.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, LINE_FONT) * l.pixel_size
+		round_lines.append({"label": l, "text": text, "at": at, "no": i, "wide": size.x, "high": size.y * 0.8})
+	if seconds <= 0.0:
+		w._now()
+
+
+func _line_wide(text: String, em: float) -> float:
+	return w._serif.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, LINE_FONT).x * em / LINE_FONT
+
+
+## In two rows, where they come out most alike.
+func _in_two(text: String, em: float) -> String:
+	var best := text
+	var least := _line_wide(text, em)
+	for i in text.length():
+		if text[i] == " ":
+			var two := text.left(i) + "\n" + text.substr(i + 1)
+			if _line_wide(two, em) < least:
+				least = _line_wide(two, em)
+				best = two
+	return best
+
+
+## One at a time, the first one first, letter by letter. The last one is alone for a moment.
+func lines_go(seconds: float) -> void:
+	if round_lines.is_empty():
+		return
+	if seconds <= 0.0:
+		lines_off()
+		return
+	round_go = 0.0
+	round_for = seconds
+	var mine := round_lines
+	while round_go >= 0.0 and not round_lines.is_empty() and is_same(mine, round_lines) and is_inside_tree():
+		await get_tree().process_frame
+
+
+func lines_off() -> void:
+	for d in round_lines:
+		(d.label as Label3D).queue_free()
+	round_lines = []
+	round_go = -1.0
+
+
+## Where they are, for whoever has to keep off them: the corners of each, in the world.
+func lines_points() -> Array:
+	var out := []
+	var turn: Basis = w.camera.global_basis if w._has_camera() else Basis.IDENTITY      # they always face you
+	for d in round_lines:
+		var l: Label3D = d.label
+		if l.text == "":
+			continue
+		var size: Vector2 = w._serif.get_multiline_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, LINE_FONT) * l.pixel_size
+		var left := l.offset.x * l.pixel_size
+		for c: Vector2 in [Vector2(left, -0.5), Vector2(left + size.x, -0.5), Vector2(left, 0.5), Vector2(left + size.x, 0.5)]:
+			out.append(l.global_position + turn * Vector3(c.x, c.y * size.y, 0))
+	return out
+
+
+func _tick_lines(dt: float) -> void:
+	if round_lines.is_empty():
+		return
+	round_t += dt
+	if round_go >= 0.0:
+		round_go += dt / round_for
+		if round_go >= 1.0:
+			lines_off()
+			return
+	var n := round_lines.size()
+	for i in n:
+		var d := round_lines[i]
+		var l: Label3D = d.label
+		var up := 1.0 if round_go >= 0.0 or round_for <= 0.01 else smoothstep(0.0, 1.0, clampf((round_t - 0.07 * i * round_for) / (round_for * 0.65), 0.0, 1.0))
+		var at: Vector3 = d.at + Vector3(0, 0.012 * sin(clock * 0.7 + i * 2.1) - 0.22 * (1.0 - up), 0)
+		l.position = at
+		var gone := 0.0
+		if round_go >= 0.0:
+			# five of them in the first six tenths, and then the last one by itself
+			var each := 0.62 / maxf(n - 1.0, 1.0)
+			var starts := each * i if i < n - 1 or n == 1 else 0.79
+			gone = clampf((round_go - starts) / (each * 0.92 if i < n - 1 else 0.17), 0.0, 1.0)
+		var left := ceili(d.text.length() * (1.0 - gone))
+		var text: String = d.text.left(left)
+		if l.text != text:
+			l.text = text
+		l.modulate = Color(w._its(), w._alpha(up * (1.0 - 0.35 * gone) * 0.92))
+
+
+# ---------------------------------------------------------------- the road
+
+func way_glow(seconds: float) -> void:
+	if seconds <= 0.0:
+		return
+	var i := 0 if glows[0] < 0.0 or glows[1] >= 0.0 and glows[0] / glow_for[0] > glows[1] / glow_for[1] else 1
+	glows[i] = 0.0
+	glow_for[i] = seconds
+	glow_from[i] = eye().z
+
+
+func _tick_glows(dt: float) -> void:
+	for i in glows.size():
+		glow_nodes[i].visible = glows[i] >= 0.0
+		if glows[i] < 0.0:
+			continue
+		glows[i] += dt
+		var u := glows[i] / glow_for[i]
+		if u >= 1.0:
+			glows[i] = -1.0
+			glow_nodes[i].visible = false
+			continue
+		# from behind you, past you, and on. It goes with you if you walk
+		glow_from[i] = minf(glow_from[i], eye().z)
+		var m := glow_mats[i]
+		m.set_shader_parameter("front", glow_from[i] + lerpf(9.0, -24.0, lerpf(u, smoothstep(0.0, 1.0, u), 0.35)))
+		m.set_shader_parameter("amount", 1.15 * smoothstep(0.0, 0.14, u) * (1.0 - smoothstep(0.5, 1.0, u)))
+		m.set_shader_parameter("edge", w._out_z)
+		m.set_shader_parameter("hole", w._hole)
+		m.set_shader_parameter("color", w._its())
+
+
+## Nobody goes further than where the small light lies, while it lies there.
+func way_open(z: float) -> bool:
+	if not way_blocked:
+		return true
+	var stop: float = w._out_z + 1.75
+	return z >= stop or w._has_camera() and eye().z < stop and z >= eye().z
+
+
+# ---------------------------------------------------------------- two rooms behind you
+
+func rooms_behind(on: bool, seconds: float) -> void:
+	back_on = on
+	back_rate = 1.0 / maxf(seconds, 0.001)
+	if on and back_p <= 0.0:
+		back_got = -1.0
+		back_root.position = Vector3(0, 0, eye().z + BACK_FAR)
+	if seconds <= 0.0:
+		back_p = float(on)
+		w._now()
+
+
+func back_off() -> void:
+	back_on = false
+	back_p = 0.0
+	back_got = -1.0
+
+
+## Where next door stands in it.
+func back_place() -> Vector3:
+	return back_root.position + Vector3(-4.4 * BACK_BIG, 0, 0)
+
+
+## The way of the small light to it: over the ground, in one line, as far as its feet.
+func back_way(from: Vector3, u: float) -> Vector3:
+	var to := back_place() + Vector3(0.4 * BACK_BIG, 0, -1.0)
+	var k := clampf(u / 0.97, 0.0, 1.0)
+	# slowly at first: you have to turn round to see it go. And then so that in the picture it always moves on
+	# a little, and is not one jump and a long wait
+	var long := maxf(from.distance_to(to) / 2.0, 0.01)
+	var at := from.lerp(to, lerpf((pow(long + 1.0, k) - 1.0) / long, smoothstep(0.0, 1.0, k), 0.06))
+	at.y = lerpf(0.16, 0.34 * BACK_BIG, smoothstep(0.55, 1.0, k)) + 0.25 * absf(sin(k * 19.0)) * (1.0 - k)
+	return at
+
+
+func _tick_back(dt: float) -> void:
+	back_p = move_toward(back_p, float(back_on), dt * back_rate)
+	if back_got >= 0.0:
+		back_got += dt
+	var from := eye()
+	var there := smoothstep(0.0, 1.0, back_p) * smoothstep(-92.0, -104.0, from.z) * float(not w._os_on)
+	back_root.visible = there > 0.0
+	back_cover.visible = there > 0.0
+	back_fig.visible = there > 0.0
+	if there <= 0.0:
+		return
+	back_root.position.z = maxf(back_root.position.z, from.z + BACK_FAR)      # you do not get back to it
+	back_cover_mat.set_shader_parameter("amount", w._cover(there))
+	back_mats[0].set_shader_parameter("light", 0.13 * there)
+	back_mats[1].set_shader_parameter("light", 0.62 * there)
+	back_beam_mat.set_shader_parameter("amount", 0.62 * there)
+	var c := clock
+	var got := smoothstep(0.0, 0.12, back_got) * lerpf(0.35, 1.0, exp(-maxf(back_got, 0.0) * 1.6)) if back_got >= 0.0 else 0.0
+	back_fig_mat.set_shader_parameter("where", back_place())
+	back_fig_mat.set_shader_parameter("lean", Vector2(0.03 * sin(c * 0.9), 0.0))
+	back_fig_mat.set_shader_parameter("clock", fposmod(c, 1000.0))
+	back_fig_mat.set_shader_parameter("breath", 1.0 + 0.05 * sin(c * 1.45) + 0.12 * got)
+	back_fig_mat.set_shader_parameter("color", w._its())
+	back_fig_mat.set_shader_parameter("amount", there * (1.15 + 0.9 * got))
+
+
+# ---------------------------------------------------------------- outside: as close as it was at the wall
+
+func near_rows(yaw: float, seconds: float) -> void:
+	near_on = true
+	near_t = 0.0
+	near_for = maxf(seconds, 0.001)
+	near_look = 0.0
+	near_up = 0.0
+	near_up_to = 0.0
+	near_edge_t = -1.0
+	near_mid_t = -1.0
+	near_done = false
+	near_beam = 1.0
+	near_beam_to = 1.0
+	away_t = -1.0
+	away_over = false
+	near_root.position = eye() * Vector3(1, 0, 1)
+	near_root.rotation.y = yaw
+	near_mat.set_shader_parameter("gone", -1.0)
+	near_light_mat.set_shader_parameter("least", 20.0)
+	for i in near_spots.size():
+		var at := Transform3D(Basis.IDENTITY, near_spots[i])
+		near_mm.set_instance_transform(i, at)
+		near_lights.set_instance_transform(i, at)
+		near_mm.set_instance_custom_data(i, Color(near_comes[i], 0.0, 1.0, 0.0))
+		near_lights.set_instance_custom_data(i, Color(near_comes[i], 5.0, near_shows[i], 0.0))
+	if seconds <= 0.0:
+		near_t = near_for
+		w._now()
+
+
+func near_off() -> void:
+	near_on = false
+	away_t = -1.0
+
+
+func near_rows_seen() -> bool:
+	return near_on and near_look >= 0.5
+
+
+## Where it stands, on the ground.
+func near_place() -> Vector3:
+	return near_root.to_global(Vector3(0, 0, -NEAR_AT))
+
+
+## Its wall is still a wall.
+func near_walkable(x: float, z: float) -> bool:
+	if not near_on or away_t >= 0.0 or near_t < near_for * 0.3:
+		return true
+	return near_root.to_local(Vector3(x, 0, z)).z > -NEAR_WALL + 0.75
+
+
+func near_bright(seconds: float) -> void:
+	if not near_on or near_mid_t >= 0.0 or near_done:
+		return
+	near_up_to = 1.0
+	near_up_rate = 1.0 / maxf(seconds, 0.001)
+	if seconds <= 0.0:
+		near_up = 1.0
+		w._now()
+
+
+func near_white(seconds: float) -> void:
+	if not near_on or near_mid_t >= 0.0 or near_done:
+		return
+	near_edge_t = 0.0
+	near_edge_for = maxf(seconds, 0.001)
+	if seconds <= 0.0:
+		near_edge_t = near_edge_for
+		w._now()
+		return
+	while near_on and near_edge_t >= 0.0 and near_edge_t < near_edge_for and is_inside_tree():
+		await get_tree().process_frame
+
+
+func near_middle(seconds: float) -> void:
+	if not near_on or near_done:
+		return
+	near_edge_t = maxf(near_edge_t, near_edge_for)      # white, if it was not yet
+	near_mid_t = 0.0
+	near_mid_for = maxf(seconds, 0.001)
+	if seconds <= 0.0:
+		_near_is_one()
+		near_beam = 0.0
+		w._now()
+		return
+	while near_on and near_mid_t >= 0.0 and not near_done and is_inside_tree():
+		await get_tree().process_frame
+
+
+## From here on nothing tells it from the ones next to it.
+func _near_is_one() -> void:
+	near_done = true
+	near_mid_t = -1.0
+	near_beam_to = 0.0
+	near_lights.set_instance_transform(near_one, Transform3D(Basis.IDENTITY, near_spots[near_one]))
+	near_lights.set_instance_custom_data(near_one, Color(near_comes[near_one], 5.0, 1.0, 0.0))
+
+
+func rows_away(seconds: float) -> void:
+	if not near_on:
+		return
+	if not near_done:
+		_near_is_one()
+	near_beam_to = 0.0
+	away_off = near_root.position - eye() * Vector3(1, 0, 1)
+	_away_plan()
+	away_over = false
+	away_t = 0.0
+	away_for = maxf(seconds, 0.001)
+	if seconds <= 0.0:
+		away_t = 1.0
+		near_beam = 0.0
+		w._now()
+		return
+	while near_on and away_t >= 0.0 and away_t < 1.0 and is_inside_tree():
+		await get_tree().process_frame
+
+
+## They do not only go away. The rows slide past each other, and again and again four of them come
+## together in one point, are one light, and part. Which of the four was which cannot be seen, because
+## it is not there to be seen: at that moment they are the same. Chance says who goes where.
+func _away_plan() -> void:
+	away_from.clear()
+	for at in near_spots:
+		away_from.append(Vector3(atan2(at.x, -at.z), atan2(at.y - 1.6, Vector2(at.x, at.z).length()), log((at - Vector3(0, 1.6, 0)).length())))
+	away_side.clear()
+	var first := randf_range(0.0, TAU)
+	var row := near_goes[near_one] % AWAY_UP
+	while absf(sin(row * 1.15 + first)) < 0.8:       # not the row it is in: that one goes a long way
+		first = randf_range(0.0, TAU)
+	for r in AWAY_UP:
+		away_side.append(deg_to_rad(21.0) * sin(r * 1.15 + first))
+	var now := near_goes.duplicate()                  # who is in which place
+	var who := PackedInt32Array()
+	who.resize(now.size())
+	away_groups.clear()
+	var odds := PackedFloat32Array()                  # how sure somebody could be of each, who never blinks
+	odds.resize(now.size())
+	odds[near_one] = 1.0
+	for reach: Vector2i in AWAY_REACH:
+		for i in now.size():
+			who[now[i]] = i
+		var groups := []
+		var used := PackedByteArray()
+		used.resize(now.size())
+		var order := range(now.size())
+		order.shuffle()
+		# those it could still be come first, and meet others: none of them is left without company
+		var could := []
+		for i in now.size():
+			if odds[i] > 0.0:
+				could.append(i)
+		could.sort_custom(func(a: int, b: int) -> bool: return odds[a] > odds[b])
+		order = could.map(func(i: int) -> int: return now[i]) + order
+		for first_place: int in order:
+			if used[first_place]:
+				continue
+			used[first_place] = 1
+			var places := PackedInt32Array([first_place])
+			for tries in 40:
+				var c := first_place / AWAY_UP + randi_range(-reach.x, reach.x)
+				var r := first_place % AWAY_UP + randi_range(-reach.y, reach.y)
+				if c < 0 or c >= AWAY_ACROSS or r < 0 or r >= AWAY_UP or used[c * AWAY_UP + r] or tries < 25 and odds[who[c * AWAY_UP + r]] > 0.0:
+					continue
+				used[c * AWAY_UP + r] = 1
+				places.append(c * AWAY_UP + r)
+				if places.size() == 4:
+					break
+			var ids := PackedInt32Array()
+			var sum := 0.0
+			for p in places:
+				ids.append(who[p])
+				sum += odds[who[p]]
+			var to := Array(places)
+			to.shuffle()
+			for k in ids.size():
+				now[ids[k]] = to[k]
+				odds[ids[k]] = sum / ids.size()
+			groups.append([ids, places, PackedInt32Array(to), randf()])
+		away_groups.append(groups)
+
+
+## A place of the last picture, at this moment: the rows slide.
+func _away_place(slot: int, slid: float, out: float) -> Vector3:
+	var p := near_slots[slot]
+	var a := cos(p.x * 1.05)
+	return Vector3(p.x + away_side[slot % AWAY_UP] * a * slid, p.y, p.z + out)
+
+
+func _show_away() -> void:
+	var u := clampf(away_t, 0.0, 1.0)
+	# first only away, faster and faster. Then, small already, they lose themselves
+	var gone := smoothstep(0.0, 1.0, clampf(u / 0.52, 0.0, 1.0))
+	gone = lerpf(gone, u / 0.52, 0.25) if u < 0.52 else 1.0
+	var slid := smoothstep(0.0, 1.0, clampf((u - 0.05) / 0.93, 0.0, 1.0))
+	var out := lerpf(-0.5, 0.0, 1.0 - pow(1.0 - u, 2.0))
+	var part := clampf((u - 0.3) / 0.7, 0.0, 0.99999) * AWAY_REACH.size()
+	var no := int(part)
+	var f := part - no
+	var up := Vector3(0, 1.6, 0)
+	for g: Array in away_groups[no]:
+		var ids: PackedInt32Array = g[0]
+		var t := clampf((f - 0.34 * g[3]) / 0.66, 0.0, 1.0)
+		var q := smoothstep(0.0, 0.46, t) if t < 0.5 else 1.0 - smoothstep(0.54, 1.0, t)
+		var places: PackedInt32Array = g[1] if t < 0.5 else g[2]
+		var n := ids.size()
+		var at := PackedVector3Array()
+		var mid := Vector3.ZERO
+		for k in n:
+			var place := _away_place(places[k], slid, out)
+			at.append(away_from[ids[k]].lerp(place, gone) if gone < 1.0 else place)
+			mid += at[k]
+		mid /= n
+		var each := lerpf(1.0, 1.0 / n, smoothstep(0.8, 1.0, q))
+		for k in n:
+			var i := ids[k]
+			var p := at[k].lerp(mid, q)
+			var r := exp(p.z)
+			var pos := up + Vector3(sin(p.x) * cos(p.y), sin(p.y), -cos(p.x) * cos(p.y)) * r
+			var one := Transform3D(Basis.IDENTITY, pos)
+			near_lights.set_instance_transform(i, one)
+			near_lights.set_instance_custom_data(i, Color(near_comes[i], 5.0, each * lerpf(near_shows[i], 1.0, smoothstep(0.0, 0.25, u)), 0.0))
+			if u < 0.5:
+				near_mm.set_instance_transform(i, one)
+	near_mat.set_shader_parameter("gone", smoothstep(0.12, 0.46, u) * 0.13)
+	near_light_mat.set_shader_parameter("least", lerpf(20.0, 12.0, smoothstep(0.2, 1.0, u)))
+
+
+func _tick_near(dt: float) -> void:
+	near_root.visible = near_on and w._os_on
+	if not near_root.visible:
+		if not near_col.shaft.visible and not near_col.disc.visible:
+			return
+		near_col.off()
+		w._os_mat.set_shader_parameter("opacity", 1.0)
+		return
+	near_t += dt
+	var from := eye()
+	var shown := clampf(near_t / near_for, 0.0, 1.0)
+	# it stays where it is, and as close as it is: if you go away from it, it comes along
+	if away_t >= 0.0:
+		near_root.position = from * Vector3(1, 0, 1) + away_off
+	else:
+		var you := near_root.to_local(from * Vector3(1, 0, 1))
+		near_root.position += near_root.basis * Vector3(you.x - clampf(you.x, -0.9, 0.9), 0, maxf(0.0, you.z - 0.25))
+	var level := shown * 1.05
+	near_mat.set_shader_parameter("level", level)
+	near_light_mat.set_shader_parameter("level", level)
+	w._os_mat.set_shader_parameter("opacity", lerpf(1.0, 0.0, smoothstep(0.0, 0.7, shown)))
+	var to := near_place() + Vector3(0, 1.3, 0) - from
+	near_look = near_look + dt if ahead().angle_to(to) < deg_to_rad(28.0) and shown > 0.6 else 0.0
+
+	# itself
+	near_up = move_toward(near_up, near_up_to, dt * near_up_rate)
+	near_beam = move_toward(near_beam, near_beam_to, dt / 0.6)
+	var white := 0.0
+	var edge := 1000.0
+	if near_edge_t >= 0.0:
+		near_edge_t += dt
+		var k := clampf(near_edge_t / near_edge_for, 0.0, 1.0)
+		white = k
+		edge = lerpf(2.06, 0.02, k)
+	var body := smoothstep(0.35, 1.0, shown)
+	var size := 1.0
+	var high := 0.0
+	if near_mid_t >= 0.0:
+		near_mid_t += dt
+		var k := clampf(near_mid_t / near_mid_for, 0.0, 1.0)
+		# it draws together into a light, and that goes, at one speed, and stops
+		var small := smoothstep(0.0, 0.3, k)
+		size = lerpf(1.0, 0.12, small)
+		high = 1.35 - 1.35 * size
+		body *= 1.0 - smoothstep(0.16, 0.34, k)
+		var way := Vector3(0, 1.35, -NEAR_AT).lerp(near_spots[near_one], clampf((k - 0.3) / 0.7, 0.0, 1.0))
+		near_lights.set_instance_transform(near_one, Transform3D(Basis.IDENTITY, way))
+		near_lights.set_instance_custom_data(near_one, Color(0.0, 5.0, smoothstep(0.1, 0.32, k), 0.0))
+		if k >= 1.0:
+			_near_is_one()
+	elif not near_done:
+		near_lights.set_instance_custom_data(near_one, Color(0.0, 5.0, 0.0, 0.0))
+	if near_done:
+		body = 0.0
+	var c := clock
+	var place := near_root.to_global(Vector3(0, high, -NEAR_AT))
+	near_where = place
+	near_size = size
+	near_fig.visible = body > 0.0
+	near_fig_mat.set_shader_parameter("where", place)
+	near_fig_mat.set_shader_parameter("lean", Vector2.ZERO)
+	near_fig_mat.set_shader_parameter("clock", 0.0)                 # their light is on it: it keeps still
+	near_fig_mat.set_shader_parameter("size", size)
+	near_fig_mat.set_shader_parameter("color", w.COL_NEXT.lerp(NEAR_YELLOW, near_up) if white < 1.0 else w.COL_INK)
+	near_fig_mat.set_shader_parameter("above", w.COL_INK)
+	near_fig_mat.set_shader_parameter("edge", edge if white < 1.0 else 1000.0)
+	near_fig_mat.set_shader_parameter("breath", 1.0 + 0.1 * near_up)
+	near_fig_mat.set_shader_parameter("amount", body * (1.05 + 0.5 * near_up))
+	near_floor.visible = body > 0.0
+	near_floor_mat.set_shader_parameter("amount", body * (0.6 + 0.06 * near_up))
+	near_floor_mat.set_shader_parameter("white", white)
+	near_glow.visible = body > 0.0 and near_up > 0.0
+	near_glow_mat.set_shader_parameter("color", NEAR_YELLOW.lerp(w.COL_INK, white))
+	near_glow_mat.set_shader_parameter("opacity", body * 0.85 * near_up * (1.0 + 0.03 * sin(c * 9.0)))
+	# and their light
+	var lit := near_beam * smoothstep(0.5, 1.0, shown)
+	near_box_mat.set_shader_parameter("light", 0.55 * lit)
+	near_box.visible = lit > 0.0
+	if lit > 0.0:
+		near_col.show_at(place * Vector3(1, 0, 1), lerpf(0.55, 0.3, near_up) * lit)
+	else:
+		near_col.off()
+	if away_t >= 0.0 and not away_over:
+		away_t = minf(1.0, away_t + dt / away_for)
+		_show_away()
+		away_over = away_t >= 1.0
+
+
+# ---------------------------------------------------------------- what no other word may be on
+
+const CLOSE := 9.0                           # metres: from here on next door is somebody, and not a light
+
+## The figure that stands close to you: where its foot is, how large it is, how far its head is to the side.
+## Nothing when there is none.
+func _close_one() -> Array:
+	if near_on and near_fig.visible:
+		return [near_where, near_size, Vector2.ZERO]
+	if tall_now == "" or back_cover.visible:
+		return []
+	if _stands() and stands_light() < 0.9 or not _stands() and w._flat_distance(tall_at, eye()) > CLOSE:
+		return []
+	return [tall_at, tall_big, tall_lean]
+
+
+## In the picture: so much to each side of a place, from so high to so high.
+func _seen_rect(foot: Vector3, aside: Vector3, half: float, low: float, high: float) -> Rect2:
+	var cam: Camera3D = w.camera
+	var side := cam.global_basis.x * half
+	var a := foot + Vector3(0, low, 0)
+	var b := foot + aside + Vector3(0, high, 0)
+	if cam.is_position_behind(a) or cam.is_position_behind(b):
+		return Rect2()
+	return Rect2(cam.unproject_position(a - side), Vector2.ZERO).expand(cam.unproject_position(a + side)) \
+		.expand(cam.unproject_position(b - side)).expand(cam.unproject_position(b + side))
+
+
+func keep_off_rects() -> Array:
+	var out := []
+	out.resize(10)
+	out.fill(Rect2())
+	if not w._has_camera():
+		return out
+	var cam: Camera3D = w.camera
+	var its := _close_one()
+	if its:
+		var size: float = its[1]
+		out[0] = _seen_rect(its[0], Vector3(its[2].x, 0, its[2].y) * 0.8, lerpf(0.34, 0.27, tall_hold) * size, 1.05 * size, lerpf(2.03, 1.97, tall_hold) * size)
+	# the big word: from the foot of its letters to the top of them
+	for h in w._hung:
+		if not is_instance_valid(h.root) or h.shown <= 0.0 or h.dead >= 0.0 or h.thin == 0.0 or w._hung_leave > 0.0:
+			continue
+		var em: float = w.OFFER_FONT * h.pixel
+		var box := Rect2()
+		for c: Vector2 in [Vector2(-h.half, -0.37 * em), Vector2(h.half, -0.37 * em), Vector2(-h.half, 0.37 * em * (1.0 + h.grow)), Vector2(h.half, 0.37 * em)]:
+			var at: Vector3 = h.root.global_transform * Vector3(c.x, c.y, 0)
+			if cam.is_position_behind(at):
+				box = Rect2()
+				break
+			var p := cam.unproject_position(at)
+			box = Rect2(p, Vector2.ZERO) if box == Rect2() else box.expand(p)
+		if box.has_area():
+			out[1] = box if not out[1].has_area() else out[1].merge(box)
+	# the lines, as long as anything is left of them: a line does not get out of the way letter by letter
+	for d in round_lines:
+		var l: Label3D = d.label
+		if l.text == "" or cam.is_position_behind(l.global_position):
+			continue
+		var p := cam.unproject_position(l.global_position)
+		var by := cam.unproject_position(l.global_position + cam.global_basis.x * d.wide * 0.5).distance_to(p)
+		out[2 + d.no] = Rect2(p, Vector2.ZERO).grow_individual(by, by * d.high / d.wide, by, by * d.high / d.wide)
+	if back_root.visible:
+		for i in 2:
+			var box := Rect2()
+			for c in 8:
+				var at := back_root.position + BACK_BIG * Vector3([0.4, -8.4][i] + 8.0 * float(c & 1), 5.0 * float((c >> 1) & 1), 8.0 * float((c >> 2) & 1) - 2.0)
+				if cam.is_position_behind(at):
+					box = Rect2()
+					break
+				var p := cam.unproject_position(at)
+				box = Rect2(p, Vector2.ZERO) if c == 0 else box.expand(p)
+			out[8 + i] = box
+	return out
+
+
+func keep_off_whole() -> Rect2:
+	var its := _close_one() if w._has_camera() else []
+	if its.is_empty():
+		return Rect2()
+	var size: float = its[1]
+	return _seen_rect(its[0], Vector3(its[2].x, 0, its[2].y) * 0.8, lerpf(0.36, 0.29, tall_hold) * size, 0.04 * size, lerpf(2.03, 1.97, tall_hold) * size)
+
+
+# ---------------------------------------------------------------- the big word runs out
+
+## The same letters once more, and so that their strokes can get thinner. They are only seen when they do.
+func thin_letters(h: Object) -> void:
+	for k in h.word.length():
+		var c: String = h.word[k]
+		if not thin_glyphs.has(c) and not thin_jobs.any(func(j: Dictionary) -> bool: return j.letter == c):
+			_thin_begin(c)
+		var m := ShaderMaterial.new()
+		m.shader = thin_shader
+		m.render_priority = w.LAYER_OFFER
+		m.set_shader_parameter("color", w._stored(w.COL_INK))
+		var node: MeshInstance3D = w._mesh_node(_quad(Vector2.ONE), m, h.root)
+		node.visible = false
+		h.thins.append(node)
+
+
+func thin_word(h: Object, seen: float) -> void:
+	if h.thin < 1.0:
+		_thin_work(0)
+	var out: bool = h.thin >= 1.0
+	for k in h.thins.size():
+		var node: MeshInstance3D = h.thins[k]
+		var known: Array = thin_glyphs.get(h.word[k], [])
+		var l: Label3D = h.letters[k]
+		node.visible = not out and h.thin > 0.0 and not known.is_empty()
+		if out:
+			continue
+		# thinner first, and fainter towards the end
+		var amount: float = seen * smoothstep(0.0, 0.62, h.thin)
+		if known.is_empty():
+			l.modulate.a = w._alpha(amount)            # a letter without a shape can still go
+			continue
+		l.modulate.a = 0.0
+		if not node.visible:
+			continue
+		var box: Rect2 = known[1]
+		node.transform = Transform3D(Basis.from_scale(Vector3(box.size.x * l.pixel_size, box.size.y * l.pixel_size, 1.0)),
+			Vector3(h.xs[k] + box.get_center().x * l.pixel_size, box.get_center().y * l.pixel_size, 0))
+		var m := node.material_override as ShaderMaterial
+		m.set_shader_parameter("letter", known[0])
+		m.set_shader_parameter("width", lerpf(0.1, 1.0, h.thin))
+		m.set_shader_parameter("amount", w._alpha(amount))
+	h.bar.scale.y = lerpf(0.25, 1.0, h.thin)
+	if out:
+		return
+	for g: Label3D in h.ghosts:
+		g.modulate.a = 0.0
+	h.thread.set_shader_parameter("opacity", seen * smoothstep(0.0, 0.8, h.thin))
+	h.thread.set_shader_parameter("color", w.COL_INK)
+	h.halo.set_shader_parameter("opacity", seen * 0.12 * h.thin)
+	h.shed.set_shader_parameter("opacity", 0.0)
+
+
+## The picture of a letter, as the font draws it, cut out of the font's own picture.
+func _thin_begin(c: String) -> void:
+	var font: Font = w._serif
+	var ts := TextServerManager.get_primary_interface()
+	var fine: int = w.OFFER_FONT * THIN_FINE
+	for rid: RID in font.get_rids():
+		if not ts.font_has_char(rid, c.unicode_at(0)):
+			continue
+		var g := ts.font_get_glyph_index(rid, fine, c.unicode_at(0), 0)
+		ts.font_render_glyph(rid, Vector2i(fine, 0), g)
+		var page := ts.font_get_glyph_texture_idx(rid, Vector2i(fine, 0), g)
+		var uv := Rect2i(ts.font_get_glyph_uv_rect(rid, Vector2i(fine, 0), g))
+		if page < 0 or not uv.has_area():
+			return
+		var all := ts.font_get_texture_image(rid, Vector2i(fine, 0), page)
+		if all == null or all.is_empty():
+			return
+		if all.has_mipmaps():
+			all.clear_mipmaps()
+		var img := Image.create_empty(uv.size.x + 4, uv.size.y + 4, false, all.get_format())
+		img.blit_rect(all, uv, Vector2i(2, 2))
+		img.convert(Image.FORMAT_RGBA8)
+		var wide := img.get_width()
+		var high := img.get_height()
+		var bytes := img.get_data()
+		var cover := PackedByteArray()
+		cover.resize(wide * high)
+		for i in wide * high:
+			cover[i] = bytes[i * 4 + 3]
+		# where it lies: a label puts the middle of its line on its own middle
+		var own := font.get_string_size(c, HORIZONTAL_ALIGNMENT_LEFT, -1, w.OFFER_FONT)
+		var base := own.y * 0.5 - ts.font_get_ascent(rid, w.OFFER_FONT)
+		var off := ts.font_get_glyph_offset(rid, Vector2i(fine, 0), g) / THIN_FINE
+		var one := 1.0 / THIN_FINE
+		var box := Rect2(-own.x * 0.5 + off.x - 2.0 * one, base - off.y + 2.0 * one - high * one, wide * one, high * one)
+		thin_jobs.append({"letter": c, "wide": wide, "high": high, "cover": cover, "box": box, "step": 0, "at": 0,
+			"d": PackedFloat32Array(), "order": [], "root": PackedFloat32Array()})
+		return
+
+
+## A little at a time, long before it is needed: how deep every pixel lies in its stroke. 0: all that is left, now.
+func _thin_work(budget: int) -> void:
+	var from := Time.get_ticks_usec()
+	while not thin_jobs.is_empty():
+		var j: Dictionary = thin_jobs[0]
+		if _thin_step(j):
+			thin_jobs.pop_front()
+		if budget > 0 and Time.get_ticks_usec() - from > budget:
+			return
+
+
+## One row of it. True when the letter is done.
+func _thin_step(j: Dictionary) -> bool:
+	var wide: int = j.wide
+	var high: int = j.high
+	var cover: PackedByteArray = j.cover
+	var i: int = j.at
+	j.at += 1
+	match j.step:
+		0:
+			# down every column: how far to the next pixel outside, up or down
+			if i == 0:
+				var d := PackedFloat32Array()
+				d.resize(wide * high)
+				j.d = d
+			var d: PackedFloat32Array = j.d
+			var run := 0.0
+			for y in high:
+				run = run + 1.0 if cover[y * wide + i] > 127 else 0.0
+				d[y * wide + i] = run
+			run = 0.0
+			for y in range(high - 1, -1, -1):
+				run = run + 1.0 if cover[y * wide + i] > 127 else 0.0
+				d[y * wide + i] = minf(d[y * wide + i], run)
+			j.d = d
+			if i == wide - 1:
+				j.step = 1
+				j.at = 0
+				j.root.resize(wide * high)
+				for k in 400:
+					j.order.append(PackedInt32Array())
+		1:
+			# and along every row, with that: how far to the next pixel outside at all
+			var d: PackedFloat32Array = j.d
+			var row := d.slice(i * wide, (i + 1) * wide)
+			for x in wide:
+				var best := row[x]
+				if best <= 0.0:
+					continue
+				var off := 1
+				while off < best:
+					for s in [x - off, x + off]:
+						if s >= 0 and s < wide:
+							best = minf(best, sqrt(off * off + row[s] * row[s]))
+						else:
+							best = minf(best, off)
+					off += 1
+				d[i * wide + x] = best
+				j.order[mini(int(best * 8.0), 399)].append(i * wide + x)
+			j.d = d
+			if i == high - 1:
+				j.step = 2
+				j.at = 399
+				j.order.reverse()
+				j.at = 0
+		2:
+			# from the middle of the strokes outwards: how deep the stroke is that a pixel belongs to
+			var d: PackedFloat32Array = j.d
+			var root: PackedFloat32Array = j.root
+			for p: int in j.order[i]:
+				var up := p
+				for q: int in [p - 1, p + 1, p - wide, p + wide, p - wide - 1, p - wide + 1, p + wide - 1, p + wide + 1]:
+					if d[q] > d[up]:
+						up = q
+				root[p] = maxf(root[up], d[p]) if up != p else maxf(root[p], d[p])
+			j.root = root
+			if i == 399:
+				j.step = 3
+				j.at = 0
+		3:
+			var out := PackedByteArray()
+			out.resize(wide * high * 2)
+			var d: PackedFloat32Array = j.d
+			for p in wide * high:
+				out[p * 2] = cover[p]
+				if d[p] <= 0.0:
+					continue
+				var deep := clampf((d[p] - 0.5) / maxf(j.root[p] - 0.5, 0.5), 0.0, 1.0)
+				# where a thin stroke runs into a thick one its middle is still its middle, or it would come off
+				for off: int in [2, 2 * wide]:
+					if p >= off and p + off < d.size() and d[p] - d[p - off] > 0.8 and d[p] - d[p + off] > 0.8:
+						deep = 1.0
+				out[p * 2 + 1] = int(255.0 * deep)
+			var img := Image.create_from_data(wide, high, false, Image.FORMAT_RG8, out)
+			img.generate_mipmaps()
+			thin_glyphs[j.letter] = [ImageTexture.create_from_image(img), j.box]
+			return true
+	return false

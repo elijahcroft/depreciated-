@@ -17,9 +17,15 @@ extends Node
 ##   --refuse=N|wait        STAY: key 3 this many times at each box first, or lets the time pass once
 ##   --stubborn             tries the keys that lead nowhere before key 3
 ##   --no-hold              never holds E on a word
+##   --no-key               the endings: never presses 3 at a line that has only that key
+##   --no-look              STAY: never turns to the yellow light
+##   --tell=340.2b,321.2b   says these to next door, where they are offered. Otherwise the first, then the second, in turn
+##   --eyes=spin|away|still the endings: turns the whole time, looks the wrong way, or does not move the mouse
+##   --wrong-way            LEAVE: walks back into the hall first, and back up the way once more from the edge
+##   --skip-at=14           goes past every scene that can be skipped at this second, as if it had been seen before
 ##   --late                 does not stand on the light when the bar comes
 ##   --wrong-us             scene 10: a wrong answer first
-##   --no-turn, --past, --look-back      LEAVE: never turns round outside (and looks straight ahead in scene 10), walks past the light, looks back half way
+##   --no-turn, --past, --look-back      LEAVE: never turns round outside (and looks straight ahead in scene 10), never sends the light back, looks back half way
 ##   --early                LEAVE: presses E all the way, long before the light is at the edge
 ##   --times                how long the frames took, scene by scene. For real numbers: at --speed=1, alone, without
 ##                          --fixed-fps and --disable-vsync, and with --no-pictures (saving a picture takes a moment)
@@ -33,7 +39,7 @@ const OUT := "res://tests/out"
 const HOME := Vector3(0.0, 0.0, -58.0)
 const STUCK := 120.0           # game seconds without anything new
 const LAB_AT := [Vector3(-7.4, 0.0, -62.2), Vector3(-7.4, 0.0, -58.8)]
-const FILM := ["mid word", "again", "comes back", "still there", "let go", "first word", "behind you"]     # a picture every second
+const FILM := ["mid word", "again", "comes back", "still there", "stay", "are you there", "first word", "leave", "behind you"]     # a picture every second
 
 static var jumped := 0         # how many jumps are done: a jump makes a new driver
 static var toured := -1        # and the part the tour has got to
@@ -56,6 +62,12 @@ var refuse := 0
 var refuse_wait := false
 var stubborn := false
 var no_hold := false
+var no_key := false
+var no_look := false
+var tell := PackedStringArray()
+var eyes := ""
+var wrong_way := false
+var skip_at := -1.0
 var late := false
 var wrong_us := false
 var no_turn := false
@@ -90,8 +102,12 @@ var _replies := 0
 var _use_t := 0.0
 var _scene_t := 0.0
 var _film := 0
-var _film_at := 0.0
 var _edge_t := 0.0               # LEAVE: how long it has stood over the light at the edge
+var _open_t := 0.0               # and since the way out opened
+var _back := 0                   # --wrong-way: which of its detours it is on
+var _free := false               # the light is home
+var _sees := false               # outside: it has seen the room
+var _left := 0.0                 # STAY: where the yellow light waits, as a yaw
 var _held := 0.0                 # how long their light has held the legs in scene 10
 var _sweep := 0.0
 var _read := [false, false, false, false, false]
@@ -124,6 +140,12 @@ func _ready() -> void:
 				refuse = 0 if refuse_wait else int(it)
 			"--stubborn": stubborn = true
 			"--no-hold": no_hold = true
+			"--no-key": no_key = true
+			"--no-look": no_look = true
+			"--tell": tell = it.split(",")
+			"--eyes": eyes = it
+			"--wrong-way": wrong_way = true
+			"--skip-at": skip_at = float(it)
 			"--late": late = true
 			"--wrong-us": wrong_us = true
 			"--no-turn": no_turn = true
@@ -219,6 +241,9 @@ func _process(delta: float) -> void:
 		_state()
 		_enter(_scene)
 	_scene_t += delta
+	if skip_at >= 0.0 and _scene_t >= skip_at and story.locked != "" and not story._skip:
+		story.seen[story.locked] = true
+		story.skip()
 	if until != "" and _scene == until:
 		_say("reached %s" % until)
 		_leave(0)
@@ -279,22 +304,27 @@ func _process(delta: float) -> void:
 			else:
 				_to_sheet(story, player, world, delta)
 		"after": _hold_words(story, player, world, delta)
-		"mid word", "let go":
+		"mid word":
 			if world._hung.size() > 0 and is_instance_valid(world._hung[0].root):
 				_look_at(player, world._hung[0].root.position, delta)
 			else:
-				_turn(player, PI / 2.0 if _scene == "mid word" else 0.0, 0.0, delta)
+				_turn(player, PI / 2.0, 0.0, delta)
 			story.holding = not no_hold
-			if _scene == "mid word":
-				_go(player, world.wall_position())       # you can be there. it does not help
+			_go(player, world.wall_position())       # you can be there. it does not help
 		"which one": _which(story, player, world, say - 1, delta)
 		"first": _which(story, player, world, 0 if end == "leave" else 1, delta)
 		"comes back": _comes_back(story, player, world, delta)
 		"stay":
-			_look_at(player, world.tall_position(), delta)
-		"first word":
-			player.yaw += 0.5 * delta
-			player.pitch = 0.35 * sin(_scene_t * 0.9)
+			if not _elsewhere(player, delta):
+				_look_at(player, world.tall_position(), delta)
+		"are you there":
+			story.holding = not no_hold and story._hang_n > 0
+			if not _elsewhere(player, delta):
+				if story._tall:
+					_look_at(player, world.tall_position() - Vector3(0.0, 0.3, 0.0), delta)
+				elif world._hung.size() > 0 and is_instance_valid(world._hung[0].root):
+					_look_at(player, world._hung[0].root.position, delta)
+		"first word": _first_word(player, delta)
 		"leave": _way_out(story, player, world, delta)
 		"behind you": _outside(player, world, delta)
 		_: _night(story, player, world, delta)
@@ -303,6 +333,8 @@ func _process(delta: float) -> void:
 func _on_moment(what: String) -> void:
 	_news_at = main.story.clock
 	_say("* " + what)
+	_free = _free or what.begins_with("the way is free")
+	_sees = _sees or what.begins_with("you see it")
 	if what.begins_with("cut"):
 		_cuts += 1
 		_photograph_cut("cut_%02d_%s" % [_cuts, main.story.scene.replace(" ", "_")])
@@ -329,15 +361,22 @@ func _answer_boxes(story: Node, delta: float) -> void:
 		_box_t = 0.0
 		_box_beat = ""
 		return
-	if story.beat != _box_beat and not story.beat.begins_with("344"):
+	if story.beat != _box_beat and not (story.beat == "344.2" and _box_beat == "344.1a"):
 		_box_beat = story.beat
 		_box_t = 0.0
 		_tries = 0
 		_refused = story.refusals
 	_box_t += delta
+	if story._key3_is == 0:                      # one line, and only key 3
+		if _box_t > 1.6 and not no_key:
+			_press(2)
+		return
 	if story._replying:
 		if _box_t > 1.8:
 			var n: int = _replies % main.hud._choice.count
+			for i in main.hud._choice.count:
+				if i < story.replies.size() and story.replies[i] in tell:
+					n = i
 			_shoot("%03d_reply_%s" % [_count, _beat.replace(".", "-")])
 			_say("tells it: %d of %d at %s" % [n + 1, main.hud._choice.count, _beat])
 			_replies += 1
@@ -374,7 +413,7 @@ func _press(key: int) -> void:
 
 
 func _key_for(story: Node) -> int:
-	if _beat == "380.2c" or _beat.begins_with("240.1"):
+	if _beat.begins_with("240.1"):
 		return 2                                     # there is no other way on
 	var no: int = story._box_no(_beat)
 	if not main.Story.BOXES.has(no):
@@ -645,45 +684,92 @@ func _comes_back(story: Node, player: Node3D, world: Node3D, delta: float) -> vo
 
 
 func _way_out(story: Node, player: Node3D, world: Node3D, delta: float) -> void:
-	if _scene_t >= _film_at:
-		_shots.append([0.0, "film_leave_%02d" % int(_scene_t)])
-		_film_at += 1.0 if _scene_t < 14.0 else 3.0
+	if not world._way_on:                        # at the wall. It is right there
+		if not _elsewhere(player, delta):
+			_turn(player, PI / 2.0, 0.0, delta)
+		return
+	_open_t += delta
+	if _open_t < 3.0:
+		return
+	if early:
+		_use(0.3)
 	var part: float = world.way_part()
+	var looks := _elsewhere(player, delta)
+	if wrong_way and (_back == 0 or _back == 1 and _free):       # into the corridor. And from the edge, half way back
+		var to := Vector3(0.0, 0.0, -49.0) if _back == 0 else Vector3(0.0, 0.0, -96.0)
+		_go(player, to)
+		if not looks:
+			_look_at(player, to + Vector3(0.0, 1.4, 0.0), delta)
+		if absf(player.position.z - to.z) < 0.5:
+			_shoot("%03d_wrong_way_%d" % [_count, _back])
+			_back += 1
+		return
 	if look_back and part > 0.45 and _looked_back < 4.0:
 		_looked_back += delta
 		_turn(player, PI, 0.0, delta)
 		if absf(_looked_back - 2.6) < delta:
 			_shoot("%03d_looking_back" % _count)
 		return
-	if early:
-		_use(0.3)
-	var light: Vector3 = world.catch_position()
-	if player.position.z > -68.5:                # still in the hall: watch where the light goes, then go there
-		if _scene_t < 4.5:
-			_look_at(player, light, delta)
-			return
-		_look_at(player, Vector3(0.0, 1.0, -75.0), delta)
+	if player.position.z > -68.5:                # still in the hall
+		if not looks:
+			_look_at(player, Vector3(0.0, 1.0, -75.0), delta)
 		_go(player, Vector3(0.0, 0.0, -67.5) if absf(player.position.x) > 1.0 else Vector3(0.0, 0.0, -72.0))
 		return
-	_turn(player, 0.0, 0.0, delta)
 	if story._way_light and not past:
-		_go(player, light)
-		if world.near_catch() and story._speaking == 0:
-			_edge_t += delta                     # stops there, looks down at it, reads the hint
-			_turn(player, 0.0, -0.75, delta)
-			if _edge_t > 2.4:
-				_shoot("%03d_at_the_edge" % _count)
-				_use()
+		_go(player, world.catch_position())
+		_edge_t += delta                         # stops there, looks down at it, reads the hint
+		if not looks:
+			_turn(player, 0.0, -0.75 if _edge_t < 2.0 else 0.0, delta)
+		if _edge_t > 2.4:
+			_shoot("%03d_at_the_edge" % _count)
+			_use()
+	elif _edge_t > 0.0 and not _free:            # it goes home, and you watch it
+		if not looks:
+			_turn(player, PI, 0.0, delta)
 	else:
+		if not looks:
+			_turn(player, 0.0, 0.0, delta)
 		_go(player, Vector3(0.0, 0.0, -400.0))
 
 
 func _outside(player: Node3D, world: Node3D, delta: float) -> void:
-	if _scene_t < 11.5 or no_turn and not world.rows_seen():
+	if _scene_t < 9.0 or no_turn and not _sees:
 		player.pitch = 0.2 * sin(_scene_t * 0.7)
 		player.auto_move = Vector2(0.0, 0.6)
-	elif world.has_method("rows_place"):
-		_look_at(player, world.rows_place() + Vector3(0.0, 1.0, 0.0), delta)
+	elif eyes == "spin" or eyes != "" and _sees:
+		_elsewhere(player, delta)
+	elif eyes != "still":
+		_turn(player, main.story.rooms_yaw, 0.0, delta)
+		if wrong_way and _sees:                  # walks up to it. It does not get any nearer
+			player.auto_move = Vector2(0.0, 1.0)
+
+
+## The first minute again: looks around, and then to the left, where the yellow light waits.
+func _first_word(player: Node3D, delta: float) -> void:
+	if eyes == "still":
+		return
+	if eyes == "spin" or _scene_t < 10.0:
+		player.yaw += (1.0 if eyes == "spin" else 0.5) * delta
+		player.pitch = 0.35 * sin(_scene_t * 0.9)
+		_left = player.yaw + deg_to_rad(75.0)
+	elif _scene_t > 12.8 and not no_look:
+		_turn(player, _left if eyes != "away" else _left + PI, 0.0, delta)
+	else:
+		player.pitch = lerpf(player.pitch, 0.0, minf(1.0, delta * 2.0))
+
+
+## --eyes. False if it looks where anybody would.
+func _elsewhere(player: Node3D, delta: float) -> bool:
+	match eyes:
+		"spin":
+			player.yaw += 1.0 * delta
+		"away":
+			_turn(player, PI if _scene != "leave" else PI / 2.0, 0.0, delta)
+		"still":
+			pass
+		_:
+			return false
+	return true
 
 
 # ------------------------------------------------------------------ walking and looking

@@ -29,8 +29,8 @@ def const(name, end):
 
 names = lambda text: re.findall(r'"(\w+)"', text)
 table = const("MUSIC", r"\n\}")
-used = {const("FIRST_WORD", "\n").strip('"'), const("STEP_BACK", "\n").strip('"')}
-for files in re.findall(r'"files": \[(.*?)\]', table, re.S) + re.findall(r'"go": ("\w+")', table):
+used = {const(name, "\n").strip('"') for name in ("FIRST_WORD", "STEP_BACK", "HOME")}
+for files in re.findall(r'"files": \[(.*?)\]', table, re.S) + re.findall(r'"(?:hold|go)": ("\w+")', table):
     used.update(names(files))
 loops = set(names(const("MUSIC_ROUND", r"\]")))
 late = {k: float(v) for k, v in re.findall(r'"(\w+)": ([\d.]+)', const("MUSIC_LATE", r"\n\}"))}

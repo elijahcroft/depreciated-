@@ -13,7 +13,7 @@ const AT_THE_WALL := Vector2(-8.2, -64.0)
 const FACING_WALL := PI / 2.0
 const BY_THEIR_SCREEN := Vector2(7.2, -65.6)
 const EDGE_Z := -107.0                      # where the black begins, until far_way() says otherwise
-const LONG_WAY := 90.0                      # from the far wall to the black, on the last morning
+const LONG_WAY := 60.0                      # from the far wall to the black, on the last morning
 const NOBODY_CAME := 60.0                   # waiting for you to walk or look somewhere: then it goes on without you
 const FORGETTING_MUSIC := true              # music in scene 7. The owner wants it. Off, to compare: the scene is whole without it
 const NIGHT_MUSIC := 20.0                   # the cut to the first morning falls this far into it
@@ -25,11 +25,26 @@ const TUNE_WAIT := 1.5                      # a line waits for one of those this
 const TELL_AGAIN := [[3, "291.4", "291.5"], [6, "291.6", "291.7"], [10, "291.8", "291.9"]]
 ## And what it can read to you, in this order: which box, what it reads, what you say.
 const READ_FIRST := [[3, "292.5", "292.7"], [4, "292.6", "292.7"], [6, "292.8", "292.10"], [1, "292.9", "292.10"]]
-## STAY. The first thing you say out loud, by box, and the second, in the order they are looked for: out loud, small,
-## and what next door says to it.
+## STAY. The first thing you say out loud, by box: out loud, and small.
 const OUT_FIRST := {3: ["341.1a", "341.1c"], 4: ["341.2a", "341.2c"], 2: ["341.3a", "341.3c"], 1: ["341.4a", "341.4c"], 0: ["341.5a", "341.5c"]}
-const OUT_SECOND := [[6, "342.1a", "342.1c", "342.2"], [7, "342.3a", "342.3c", "204.4"], [8, "342.4a", "342.4c", "210.3"],
-	[10, "342.6a", "342.6c", ""], [11, "342.7a", "342.7c", "300.14"]]
+## And the six things it once said to you that come up round it, in the order they go. If it forgot, and if you did:
+## then only what it has said since you woke up.
+const ROUND_IT := {false: ["210.2", "220.9", "220.12", "250.1", "271.3", "240.7"],
+	true: ["282.3", "292.1", "292.3", "292.4", "320.13", "343.5"]}
+# The endings, in seconds.
+const FIRST_YES := 6.0                      # STAY: you do not say yes. Then it goes on
+const WHO_IS_THAT := 8.0                    # nor ask who it is. Then it tells you
+const LAST_HELD := 5.0                      # "Us." while you hold E,
+const LAST_NOT := 2.0                       # and if you do not
+const IT_COMES := 5.0                       # the yellow light waits for you to turn this long, and then it comes to you
+const THE_WORD := 3.0                       # and you see the word this long,
+const SPINNING := 4.0                       # which can take this much longer if you keep turning
+const HOME_NOTE := false                    # the missing note, as the light becomes the word. Ready, and off: the owner has to choose it
+const LIGHT_WAITS := 25.0                   # LEAVE: at the edge, for you to send it back. Then it goes by itself
+const UNDER_GOES := 2.0                     # LEAVE: the lights under the floor, once you are through the opening
+const STOPS_AT := 1.75                      # this far from the edge you come to a stop, as in way_open() in world_more.gd
+const LIGHT_HOME := 5.0                     # how long it takes, the whole way back
+const CALL := 8.0                           # each time you ask if it is there
 
 static var seen := {}            # the locked scenes you have seen to the end since the game was opened
 
@@ -42,12 +57,22 @@ var _rolling := false            # its light is on its way to you
 var _sent_at := 0.0
 var _return_for := 1.4
 var _offer_up := false           # a word is on the wall, and yours to give
-var _light_is_there := false     # on the way out: its light has got to the edge
-var _way_light := false          # and waits there: E sends it back from here, and from nowhere earlier
-var _us_ahead := false           # its last word comes up beyond the edge
+var _way_light := false          # on the way out: its light lies at the edge, and E sends it back
+var _way_out := false            # you are on your way to it,
+var _way_shut := false           # you come to a stop where its light lies,
+var _was_z := 0.0
+var _is_home := false            # and it is back with next door
+var _sent_early := false         # and you pressed E there before next door had said everything: it counts
+var _rooms_there := false        # you see the two rooms behind you
+var rooms_yaw := 0.0             # outside: which way its room is
 var _hanging := 0.0              # how much is left of the words they are taking
 var _hang_n := 0                 # how many there are, 0 for none
 var _hang_for := 8.0             # how long all their letters take
+var _hang_held := 0.0            # and while you hold on. 0: then they stay
+var _key3_is := -1               # the one line with only key 3: 0 it is up, 1 you pressed it, -1 it is gone
+var _who := 0                    # what you asked the wall when you did not know it: `who are you`, or `i think i know you`
+var _you_said_hello := false     # last night, when next door asked if it minded
+var _scene_from := 0.0
 var _creep_from := -1.0
 var _tall := false               # next door itself is in your hall
 var _tall_was := Vector3.ZERO
@@ -96,8 +121,8 @@ func _later_chapters(at: int) -> void:
 	if ending == "stay":
 		if at <= AT_STAY + 1:
 			await _stay_read()
-		if at <= AT_LET_GO:
-			await _stay_let_go()
+		if at <= AT_ARE_YOU_THERE + 1:
+			await _stay_are_you_there()
 		await _stay_first_word()
 	else:
 		if at <= AT_LEAVE:
@@ -113,6 +138,7 @@ func _process(delta: float) -> void:
 		return
 	_hanging_frame(delta)
 	_tall_frame(delta)
+	_soft_stop()
 	if _creep_from >= 0.0:
 		sfx.creep(clampf((clock - _creep_from) / 8.0, 0.0, 1.0))
 	if _light_notes:
@@ -132,11 +158,15 @@ func use() -> void:
 		_answer = world.near_pedestal()
 	elif _can_give():
 		_offer_up = false
-	elif not _no_return and world.near_catch():
-		if _way_light:
-			_way_light = false
-		elif _catch_out:
-			_send_it_back()
+	elif _way_light and _at_the_edge():
+		_way_light = false
+	elif _way_out and _at_the_edge():
+		if not _sent_early:
+			_sent_early = true
+			hud.hint("")
+			_now("you press E, and it waits for the end of the line")
+	elif not _no_return and world.near_catch() and _catch_out:
+		_send_it_back()
 
 
 ## You are at the wall, and turned to it: the word is right there.
@@ -161,6 +191,10 @@ func _cut(to: String = "") -> void:
 	_rolling = false
 	_creep_from = -1.0
 	_hang_n = 0
+	_hang_held = 0.0
+	_key3_is = -1
+	_way_light = false
+	_way_out = false
 	_light_notes = false
 	_word_state = ""
 	_stop_voice()
@@ -215,11 +249,47 @@ func _till(at: float) -> void:
 		await get_tree().process_frame
 
 
-## In the two endings the music sinks just before next door's note. The numbers for that are under "sink" in
-## sfx.gd, in seconds after music(): if one of these notes moves, its number has to move with it.
+## For the log: what happens now, and how far into its scene that is.
+func _now(what: String) -> void:
+	moment.emit("%s, %.1f s" % [what, clock - _scene_from])
+
+
+func _begin(what: String) -> void:
+	scene = what
+	_scene_from = clock
+
+
+## In the two endings the music sinks just before next door's note: note_soon(), half a second earlier.
 func _note_in_music(kind: String) -> void:
 	sfx.next_note(kind)
-	moment.emit("next door's note, %.2f s after the music" % (clock - _music_from))
+	_now("next door's note, %.2f s after the music" % (clock - _music_from))
+
+
+## One line, low on the screen, and only key 3 does anything. False: you did not press it in that time.
+func _key3(id: String, limit: float) -> bool:
+	_mark(id)
+	sfx.blip("choice")
+	_key3_is = 0
+	_key3_up(_whole(id), limit)
+	_now("the line `%s`" % _whole(id))
+	while _key3_is == 0 and not _skip:
+		await get_tree().process_frame
+	if _skip:
+		_key3_is = -1
+		hud.cancel_choice()
+		return false
+	if _key3_is > 0:
+		sfx.blip("pick")
+		sfx.blip("sink")
+	_now("you press 3: `%s`" % _whole(id) if _key3_is > 0 else "you press nothing")
+	return _key3_is > 0
+
+
+func _key3_up(text: String, limit: float) -> void:
+	var gen := _shift_gen
+	var pressed: bool = await hud.one_key(text, limit)
+	if gen == _shift_gen:
+		_key3_is = 1 if pressed else -1
 
 
 ## Until something is so, or you have not done it for that long. True if it is so.
@@ -236,10 +306,10 @@ func _by_the_wall() -> bool:
 	return player.position.x < -8.0 and absf(player.position.z + 64.0) < 4.5
 
 
-## Where what next door says is read, and heard: "wall", "tall" or "way".
+## Where what next door says is read, and heard: "wall", "tall", "stands", "way" or "near". On the way out it is behind you.
 func _it_speaks_from(where: String) -> void:
 	world.words_from(where)
-	sfx.next_from(0.0 if where == "way" else NAN)
+	sfx.next_from({"way": PI, "near": rooms_yaw}.get(where, NAN))
 
 
 func _free() -> void:
@@ -318,7 +388,7 @@ func _hang_up(words: PackedStringArray, letters_take: float) -> void:
 	_hanging = 1.0
 
 
-## While you hold E, the letters stay.
+## While you hold E, the letters stay. The very last ones only go more slowly.
 func _hanging_frame(delta: float) -> void:
 	if _hang_n == 0:
 		return
@@ -328,6 +398,11 @@ func _hanging_frame(delta: float) -> void:
 	_hold_sound(_grip)
 	if not held:
 		_hanging = maxf(0.0, _hanging - delta / _hang_for)
+	elif _hang_held > 0.0:
+		_hanging = maxf(0.0, _hanging - delta / _hang_held)
+	if _hang_held > 0.0:
+		world.word_thin(_hanging)
+		return
 	for i in _hang_n:
 		world.hold_word_set(i, _hanging)
 
@@ -830,7 +905,7 @@ func _s8_everyone() -> void:
 		await _talk(-1, [0.8, "282.1", "282.2", 0.8, "282.3"])
 		world.wall_line(1.0, 1.5)
 		await wait(1.4)
-		await _tell_it(["282.4a", "282.4b"])
+		_who = maxi(0, await _tell_it(["282.4a", "282.4b"]))
 		await _talk(-1, [0.4, "282.5", 1.0])
 	else:
 		await _talk(-1, [0.8, "281.1", 0.5, "281.2"])
@@ -896,6 +971,7 @@ func _s9_it_forgot() -> void:
 	_light_between()
 	await wait(1.2)
 	_where_are_they("")
+	await _talk(-1, ["290.30", "290.31", 0.3])
 
 	_mark("291.15")
 	world.offer_word(T("291.15"))
@@ -976,6 +1052,7 @@ func _s9_you_forgot() -> void:
 	_light_between()
 	await wait(1.4)
 	_where_are_they("")
+	await _talk(-1, ["290.30", "290.31", 0.3])
 
 	_mark("292.19")
 	sfx.help_light(true)
@@ -1196,7 +1273,7 @@ func _s12_evening() -> void:
 		await nb("322.2")
 	else:
 		await nb("321.1")
-		await _tell_it(["321.2a", "321.2b"])
+		_you_said_hello = await _tell_it(["321.2a", "321.2b"]) == 1
 		await nb("321.3")
 	await _talk(-1, [3.0, "320.13"])
 	_no_return = false
@@ -1243,7 +1320,7 @@ func _s13_first() -> void:
 # ------------------------------------------------------------------ STAY 14. They read you
 
 func _stay_read() -> void:
-	scene = "stay"
+	_begin("stay")
 	player.can_move = false
 	hud.hide_thought()
 	world.answers(false)
@@ -1262,9 +1339,14 @@ func _stay_read() -> void:
 	_tall_was = world.tall_position()
 	await world.tall_come(4.0)
 	world.next_room_dark(true)
-	await _talk(-1, ["340.1", "340.2", "340.3", "340.4"])
+	await nb("340.1")
+	if await _tell_it(["340.2", "340.2b"]) == 1:
+		await nb("340.6")
+	await _talk(-1, ["340.3", "340.4"])
 
-	# the first: what next door told you it had heard
+	# it is on its way from here on. The first: what next door told you it had heard
+	_now("it sets off")
+	world.tall_to(0.1, 8.0)
 	var no := first_no()
 	await _run_to(no, 3.0)
 	_it_lifts(0.6)
@@ -1276,28 +1358,13 @@ func _stay_read() -> void:
 		await nb("341.7" if not forgot and not _hid(no)["again"] else "341.6")
 	_they_look_again(2)
 	await _talk(-1, ["341.9", "341.10"])
+	_now("it goes past you")
 	await world.tall_past(4.0)
-
-	# the second
-	for one: Array in OUT_SECOND:
-		if _hid(one[0]).is_empty():
-			continue
-		await _run_to(one[0], 2.0)
-		_it_lifts(0.55)
-		await wait(1.4)
-		if one[0] == 8 and not _reached:
-			await _say_it("342.5a", "342.5c", 8)
-		else:
-			await _say_it(one[1], one[2], one[0])
-		if one[3] != "":
-			await nb(one[3])
-		_they_look_again(3)
-		break
 	world.rooms(1, 5.0)
-	world.tall_to(0.35, 5.0)
-	await _talk(-1, [1.5, "342.8", "342.9"])
+	world.tall_to(0.35, 8.0)
+	await _talk(-1, [0.8, "342.8", "342.9"])
 
-	# the third, from last night
+	# the second, from last night
 	await _run_to(12, 1.6)
 	_it_lifts(0.5)
 	await wait(1.4)
@@ -1306,11 +1373,9 @@ func _stay_read() -> void:
 	else:
 		await _say_it("343.1a", "343.1c", 12)
 	_they_look_again(4)
-	await _talk(-1, ["343.3", "343.4"])
-	world.tall_to(0.55, 3.5)
-	await _talk(-1, [2.2, "343.5"])
+	world.tall_to(0.55, 6.5)
+	await _talk(-1, ["343.3", "343.4", 0.4, "343.5"])
 	sfx.music_layer(5, true, 1.5)
-	world.rooms(2, 5.0)
 	world.tall_to(0.85, 5.0)
 	await _talk(-1, [2.0, "343.6"])
 
@@ -1337,7 +1402,7 @@ func _it_lifts(open: float) -> void:
 	world.tall_turn()
 
 
-## They have something to read. layers: of the music, one more for each thing you have said.
+## They have something to read. layers: of the music. With one box less, two come in with the second.
 func _they_look_again(layers: int) -> void:
 	world.gaze_press(1.0, 0.8)
 	sfx.press(1.0, 0.8)
@@ -1349,7 +1414,7 @@ func _they_look_again(layers: int) -> void:
 ## You pressed 3, or nothing for six seconds: it comes one step back to you, and the way out closes a little more.
 func _refused() -> void:
 	refusals += 1
-	moment.emit("next door comes back a step")
+	_now("next door comes back a step")
 	sfx.blip("step_back")
 	_wall_opens(maxf(0.25, _wall_open - 0.1), 1.0)
 	world.tall_back()
@@ -1364,7 +1429,7 @@ func _say_it(aloud: String, small: String, no: int) -> void:
 	sfx.blip("choice")
 	await hud.box_until_said([_whole(aloud), null, _whole(small)], 6.0, _refused)
 	sfx.blip("pick")
-	moment.emit("said out loud: " + _whole(aloud))
+	_now("said out loud: " + _whole(aloud))
 	var t := _hid(no)
 	if not t.is_empty():
 		hidden.erase(t["text"])
@@ -1381,7 +1446,7 @@ func _the_last_box() -> void:
 	sfx.blip("choice")
 	await hud.box_until_said([_whole("344.1a"), null, _whole("344.1c")], 6.0, _refused)
 	sfx.blip("pick")
-	moment.emit("said out loud: " + _whole("344.1a"))
+	_now("said out loud: " + _whole("344.1a"))
 
 
 ## What you said out loud goes through the trace, as far as that box. -1: to the end.
@@ -1400,71 +1465,108 @@ func _run_to(no: int, seconds: float) -> void:
 		await hud.trace_run(rows, seconds)
 
 
-# ------------------------------------------------------------------ STAY 15. Let go
+# ------------------------------------------------------------------ STAY 15. Are you there
 
-func _stay_let_go() -> void:
-	scene = "let go"
-	_lock("let go")
+func _stay_are_you_there() -> void:
+	_begin("are you there")
+	_lock("are you there")
 	_cut()
 	hud.set_chrome(false, 0.0)
 	player.can_move = false
 	player.can_look = true
 	_tall = true
 	hidden.erase(T("240.11c"))
-	var all := PackedStringArray()
-	for one in said:
-		if not one["gap"] and not one["text"] in all:
-			all.append(one["text"])
-	if all.size() > 24:
-		all = all.slice(all.size() - 24)
 	_music("let_go", 0.0)
 	_mark("350.1")
-	world.word_rise(T("350.1"), 0.6)
+	world.word_rise(T("350.1"), 0.6, true)       # where you look, if you look away
 	world.gaze_word(1.0)
-	world.rooms(3, 3.0)
-	world.words_hang(all, false)
+	await _it_asks_twice()
+	if not _skip:
+		await _only_the_word()
+	_unlock()
+
+
+## It was out, and it comes back to ask. The second time you do not know who is asking.
+func _it_asks_twice() -> void:
 	var gen := _shift_gen
-	var on := await _play([
+	var around := PackedStringArray()
+	for id: String in ROUND_IT[forgot]:
+		around.append(T(id))
+	if not await _play([
 		[1.2, func() -> void: _talk(gen, ["350.2"])],
-		[3.0, func() -> void: world.tall_edge()],
-		[5.4, func() -> void: _note_in_music("")],
-		[5.6, func() -> void: nb("350.3", 2.0)],
-		[7.0, func() -> void: world.tall_go(3.0)],
-		[8.0, func() -> void: _wall_opens(0.0, 2.0)],
-		[9.0, func() -> void: _note_in_music("far")],
+		[3.0, func() -> void:
+			_now("next door comes back")
+			world.tall_return(5.0)],
+		[8.1, func() -> void: sfx.note_soon()],
+		[8.6, func() -> void: _note_in_music("")],
 		[10.0, func() -> void:
-			_tall = false
-			sfx.tall(2.0, false)
 			world.gaze_press(1.0, 2.0)
-			sfx.press(1.0, 2.0)],
-		[12.0, func() -> void:
-			world.words_burn(8.0)
-			world.rooms_go(8.0)
+			sfx.press(1.0, 2.0)
+			_now("six lines come up round it")
+			world.lines_round(around, 1.2)],
+		[11.4, func() -> void: nb("350.4")],
+	], 13.0):
+		return
+	if await _key3("350.5", FIRST_YES):
+		await _play([], 1.5)
+	if _skip:
+		return
+	if not await _play([
+		[0.0, func() -> void:
+			_now("the lines go")
+			_music("lines_going")
+			world.lines_go(8.0)
 			world.gaze_down(8.0)
+			world.rooms_go(8.0)
 			world.under_out(8.0)],
-	], 20.0)
-	# Only the word is left. While you hold on to it, it stays; twelve seconds at the most.
+		[8.0, func() -> void:
+			hud.third_key("keep it under")
+			_now("key 3 is `keep it under` again")],
+		[8.2, func() -> void: nb("350.6")],
+	], 10.2):
+		return
+	# `who is that` is what next door asked you that day. If you forgot, it is what you asked the wall
+	await _key3("350.7a" if not forgot else ["350.7b", "350.7c"][_who], WHO_IS_THAT)
+	if _skip:
+		return
+	await _play([
+		[1.2, func() -> void:
+			_music("goodbye")
+			nb("350.8")],
+		[4.2, func() -> void: nb("350.3", 2.0)],                 # three seconds, and nothing else
+		[6.2, func() -> void:
+			_now("next door goes")
+			world.tall_go(4.0)],
+		[8.9, func() -> void: _wall_opens(0.0, 1.5)],
+	], 10.4)
+
+
+## Only the word is left. It gets thinner, whatever you do. While you hold on to it, more slowly.
+func _only_the_word() -> void:
+	_tall = false
+	sfx.tall(2.0, false)
+	_now("only the word is left")
 	_hanging = 1.0
 	_hang_n = 1
-	_hang_for = 3.0
-	var end := clock + 12.0
-	while on and not _skip and _hanging > 0.0 and clock < end:
+	_hang_for = LAST_NOT
+	_hang_held = LAST_HELD
+	while not _skip and _hanging > 0.0:
 		await get_tree().process_frame
-	_unlock()
+	_now("the last letter goes")
 
 
 # ------------------------------------------------------------------ STAY 16. First word
 
 func _stay_first_word() -> void:
-	scene = "first word"
 	_cut("black")
+	_begin("first word")
 	_lock("first word")
 	hud.set_chrome(false, 0.0)
 	_tall = false
 	_alive = false                               # not yet
 	player.can_move = false
 	player.can_look = true
-	await _play([
+	if await _play([
 		[2.0, func() -> void: sfx.first_sound()],
 		[2.25, func() -> void:
 			_music("first_word", 0.0)
@@ -1474,135 +1576,244 @@ func _stay_first_word() -> void:
 			_lights = world.get_gaze_count() - 1             # the first one is there already
 			_light_notes = true
 			hud.cut("")],
-		[9.0, func() -> void: world.last_light(2.0)],              # its two notes are in the music
+		[10.0, func() -> void:                   # its two notes are in the music
+			_now("the yellow light")
+			world.last_light_left(2.0)],
 		[12.0, func() -> void:
 			world.lights_hold(true)
 			_light_notes = false
 			sfx.light_piano("")
 			_music_stop(0.0)],
-		[14.0, func() -> void:
-			_mark("360.1")
-			hud.word(T("360.1"), -1.0, true)],
-	], 17.0)
+	], 12.0):
+		await _it_becomes_the_word()
 	_cut("black")
 	_unlock()
 	await wait(2.0)
 
 
+## It waits on your left. You turn to it, or it comes to you.
+func _it_becomes_the_word() -> void:
+	if await _you_look_at_it(IT_COMES):
+		_now("you look at it")
+	elif not _skip:
+		_now("it comes to you")
+		await world.last_light_come(1.2)
+	if _skip:
+		return
+	_mark("360.1")
+	_now("it is the word")
+	world.last_light_word(T("360.1"), 0.5)
+	if HOME_NOTE:
+		sfx.blip("home")
+	var until := clock + THE_WORD + SPINNING
+	var seen_for := 0.0
+	while seen_for < THE_WORD and clock < until and not _skip:
+		await get_tree().process_frame
+		if world.last_light_looked():
+			seen_for += get_process_delta_time()
+	_now("you have seen it for %.1f s" % seen_for)
+
+
+## You have turned to it, and your eyes rest on it. Not when they only pass it: the word would be behind you.
+func _you_look_at_it(seconds: float) -> bool:
+	var give_up := clock + seconds
+	var rests := 0.0
+	var was: float = player.yaw
+	while clock < give_up and not _skip:
+		await get_tree().process_frame
+		var delta := get_process_delta_time()
+		var turning := absf(angle_difference(was, player.yaw)) / maxf(delta, 0.0001)
+		was = player.yaw
+		rests = rests + delta if world.last_light_looked() and turning < 0.7 else 0.0
+		if rests >= 0.25:
+			return true
+	return false
+
+
 # ------------------------------------------------------------------ LEAVE 14. Go
 
 func _leave_go() -> void:
-	scene = "leave"
+	_begin("leave")
 	hud.hide_thought()
 	world.answers(false)
 	world.square_only(false)
 	_free()
-	world.far_way(LONG_WAY)
-	world.way(true, 2.0)
-	_wall_opens(1.0, 2.0)
-	world.square_lit(0.15, 2.0)
+	_way_light = false
+	_rooms_there = false
 	_walked = 0
-	_its_light_goes_ahead()
-	await _talk(-1, [0.6, "370.1"])
-	_music("walk")
-	# they read next door: its room is the other bright thing, if you look back
+	await _at_the_wall()
+	await _up_the_way()
+	await _the_light_goes_home()
+	# and you step over the edge
+	while world.way_part() < 0.999:
+		_rooms_behind_you()
+		await get_tree().process_frame
+	_now("over the edge")
+
+
+## It gets up and comes to the wall. Nothing pushes you. After `go` it does not say anything more.
+func _at_the_wall() -> void:
+	_it_speaks_from("stands")
+	_now("next door comes to the wall")
+	await world.next_stands(true, 2.5)
+	sfx.next_note("")
+	await _talk(-1, [0.8, "370.1", "370.10"])
+	await _tell_it(["370.11", "370.12"])
+	await _talk(-1, [0.4, "370.13", 0.6])
+	# they read it now, and it goes still
 	_gaze("leaving", 1.5)
 	_watch_next_door(true)
 	_where_are_they("next")
-	op("370.2")
-	await wait(1.2)
-	_it_speaks_from("way")
+	await wait(1.0)
+	await op("370.2")
 
+
+## Behind you the way out is open, and its light goes ahead of you. It talks while you walk, and not while you stand.
+func _up_the_way() -> void:
 	var gen := _shift_gen
-	var asked := false
+	world.far_way(LONG_WAY)
+	world.way(true, 2.0)
+	_block(true)
+	_wall_opens(1.0, 2.0)
+	world.square_lit(0.15, 2.0)
+	sfx.blip("catch_roll")
+	world.catch_out(5.0)
+	_now("the way out is open")
+	var from: Vector3 = player.position
+	var turned := false
+	var through := false                         # you have gone out of the hall
 	var rested := false
-	var us_at := -1.0
-	while true:
+	var there := false                           # you are at the edge, and E sends it
+	var there_at := -1.0                         # since then, with nothing left to hear
+	_way_light = false
+	_sent_early = false
+	_way_out = true
+	while there_at < 0.0 or _way_light:
 		await get_tree().process_frame
 		var part: float = world.way_part()
 		sfx.music_far(part)
-		if _speaking == 0 and us_at < 0.0:
+		if not turned and (absf(angle_difference(player.yaw, FACING_WALL)) > 1.2 or player.position.distance_to(from) > 3.0):
+			turned = true                        # you turn your back on it yourself
+			_now("you turn away")
+			_music("walk")
+			_it_speaks_from("way")
+		# out there its light is the only bright thing. What you hid does not come with you, and does not come back
+		if not through and world.way_out() > 0.0:
+			through = true
+			_now("what is under the floor goes out")
+			world.under_out(UNDER_GOES)
+		if turned and _speaking == 0:
 			if _walked == 0 and part >= 0.15:
 				_walked = 1
-				_from_way(gen, ["370.3", "370.4", "370.5"])
+				_from_behind(gen, "370.6", "370.5")
 			elif _walked == 1 and part >= 0.5:
 				_walked = 2
-				_from_way(gen, ["370.6"])
-		# it waits in the opening until you come, rolls ahead of you, and then waits at the edge
-		if not _light_is_there and us_at < 0.0:
-			if not world.catch_resting():
-				if rested:
-					rested = false
-					sfx.blip("catch_roll")
-			elif _light_at_the_edge():
-				_light_is_there = true
-				_way_light = true
-			else:
-				rested = true
-		if _way_light and not asked and world.near_catch():
-			asked = true
-			hud.hint(T("370.7"), 20.0)
-		# you sent it back, or walked past it: it goes home, and next door has the word
-		if us_at < 0.0 and (_light_is_there and not _way_light or part >= 0.995):
-			moment.emit("the light goes home" if _light_is_there and not _way_light else "the light goes home, by itself")
-			_light_is_there = true
+				_from_behind(gen, "370.14", "370.15")
+		# its light waits in the opening until you come, rolls ahead of you, and then lies on the edge
+		if not world.catch_resting():
+			if rested:
+				rested = false
+				sfx.blip("catch_roll")
+		elif world.catch_position().z > world.way_edge().z + 6.0:
+			rested = true
+		elif _at_the_edge():
+			if not there:
+				there = true
+				_now("you are at the edge")
+				hud.hint(T("370.7"), LIGHT_WAITS + 10.0)
+			if there_at < 0.0 and _walked == 2 and _speaking == 0:
+				there_at = clock
+				_way_out = false
+				_way_light = not _sent_early
+		if _way_light and clock - there_at > LIGHT_WAITS:
 			_way_light = false
-			us_at = clock
-			_us_ahead = true
-			hud.hint("")
-			world.catch_return(5.0)
-			sfx.blip("catch_send")
-			_talk(gen, ["370.8", "370.9"])
-		# over the edge. the word is heard first, and what they say to it, if you do not stop for it
-		if part >= 0.999 and (us_at < 0.0 or clock - us_at > (1.6 if _speaking == 0 else 4.5)):
-			break
+			_now("the light goes home, by itself")
 
 
-## On the way out next door's words stand on the small light. The last one does not go home with it: it is ahead of you.
-func words_at() -> Vector3:
-	if _us_ahead:
-		return world.way_edge() + Vector3(0.0, 1.0, -14.0)
-	return super()
+## You are as far as you can go while its light lies there. It does not matter which side of the way you are on.
+func _at_the_edge() -> bool:
+	return world.near_catch() or world.way_part() > 0.95 and world.catch_resting()
 
 
-## Past you, up the whole length of the hall, much too far, and back to where you can see it. The world moves it.
-func _its_light_goes_ahead() -> void:
-	_light_is_there = false
-	_way_light = false
-	_catch_out = false
-	_no_return = false
-	sfx.blip("catch_roll")
-	world.catch_out(5.0)
-
-
-func _light_at_the_edge() -> bool:
-	return world.catch_position().z < world.way_edge().z + 6.0
-
-
-## Next door, out loud, from the way out. It waits for a rest in the tune, but not for long.
-func _from_way(gen: int, ids: Array) -> void:
+## Next door, out loud, from behind you, and what they say to it. It waits for a rest in the tune, but not for long.
+func _from_behind(gen: int, aloud: String, answer: String) -> void:
 	_speaking += 1
-	if sfx.has_method("music_at"):
-		var at: float = sfx.music_at()
-		for rest: Array in TUNE_RESTS:
-			if at >= 0.0 and at < rest[0] and rest[0] - at <= TUNE_WAIT:
-				await wait(rest[0] - at)
-				break
+	var at: float = sfx.music_at()
+	for rest: Array in TUNE_RESTS:
+		if at >= 0.0 and at < rest[0] and rest[0] - at <= TUNE_WAIT:
+			await wait(rest[0] - at)
+			break
+	if _goes(gen):
+		_now("from behind you: " + T(aloud))
+		world.way_glow(2.5)
+		await next_aloud(aloud, -1.0, "past")
 	_speaking -= 1
-	_talk(gen, ids)
+	_talk(gen, [answer])
+
+
+## All the way back, and it does not come again. The way is free once next door has said it.
+func _the_light_goes_home() -> void:
+	var gen := _shift_gen
+	_now("the light goes home")
+	hud.hint("")
+	_rooms_there = true
+	world.rooms_behind(true, 1.5)
+	sfx.blip("catch_away")
+	_send_home()
+	while not _is_home:
+		_rooms_behind_you()
+		await get_tree().process_frame
+	_now("it is home")
+	sfx.blip("catch_home")
+	await wait(0.5)
+	# if you look back, it stands beside next door. If you do not, it comes over your shoulder like the others
+	var looking := absf(angle_difference(player.yaw, PI)) < 1.0
+	_it_speaks_from("stands" if looking else "way")
+	sfx.next_from(PI)                            # down the hall either way, and not at the wall
+	world.way_glow(2.5)
+	await next_aloud("370.8", -1.0, "" if looking else "past")
+	_talk(gen, ["370.9"])
+	await wait(1.2)
+	_block(false)
+	_now("the way is free")
+
+
+func _send_home() -> void:
+	_is_home = false
+	await world.catch_return(LIGHT_HOME)
+	_is_home = true
+
+
+## While its light lies at the edge you go no further than that.
+func _block(on: bool) -> void:
+	_way_shut = on
+	world.way_block(on)
+
+
+## And you do not run into anything there: the last two metres you get slower by yourself, on the way out and not back.
+func _soft_stop() -> void:
+	if _way_shut and player.position.z < _was_z:
+		player.speed_scale = minf(player.speed_scale, clampf((player.position.z - world.way_edge().z - STOPS_AT) / 2.0, 0.08, 1.0))
+	_was_z = player.position.z
+
+
+## The two rooms are only for somebody who looks back from the edge. If you walk back, there is the hall.
+func _rooms_behind_you() -> void:
+	var part: float = world.way_part()
+	sfx.music_far(part)
+	if _rooms_there != (part > (0.8 if _rooms_there else 0.92)):
+		_rooms_there = not _rooms_there
+		world.rooms_behind(_rooms_there, 1.5)
 
 
 # ------------------------------------------------------------------ LEAVE 15. Behind you
 
 func _leave_behind() -> void:
-	scene = "behind you"
+	_begin("behind you")
 	_cut()                                       # you step over the edge, and every sound there was stops dead
 	hud.set_chrome(false, 0.0)
 	hud.set_status("")
 	trace_on = false
-	_way_light = false
-	_us_ahead = false
-	_it_speaks_from("wall")
 	world.outside_begin()
 	_free()
 	var t0 := clock
@@ -1612,60 +1823,73 @@ func _leave_behind() -> void:
 	_lights = 0
 	_light_notes = true
 	sfx.wide(1.0, 8.0)
-	await _till(t0 + 4.5)
+	await _till(t0 + 3.5)
 	_mark("380.1")
 	hud.word(T("380.1"))
 
 	# from behind you
-	await _till(t0 + 10.0)
-	_note_in_music("far")
+	await _till(t0 + 7.5)
+	sfx.note_soon()
+	await _till(t0 + 8.0)
 	world.outside_lights_where("behind")
-	sfx.music_hold(true)
-	var yaw: float = player.yaw + PI
-	world.rows(yaw, 3.0)
-	await _until_or(func() -> bool: return world.rows_seen(), 10.0)
+	_rooms_near(player.yaw + PI)
+	_note_in_music("far")
+	await _until_or(func() -> bool: return world.near_rows_seen(), 10.0)
 	# you did not turn round: then they are ahead of you, whichever way that is
 	for i in 3:
-		if world.rows_seen():
+		if world.near_rows_seen():
 			break
-		moment.emit("the rooms are ahead")
-		yaw = player.yaw
-		world.rows(yaw, 3.0)
-		await _until_or(func() -> bool: return world.rows_seen(), 7.0)
-	moment.emit("you see them")
+		_now("the rooms are ahead")
+		_rooms_near(player.yaw)
+		await _until_or(func() -> bool: return world.near_rows_seen(), 7.0)
+	_now("you see it")
 	_light_notes = false
 	sfx.light_piano("")
-	sfx.music_go()
+	sfx.music_hold(true)
 
+	await wait(2.0)
+	var called := await _key3("380.4", CALL)
 	var t := clock
-	await _till(t + 2.0)
-	world.rows_light(true)
-	await _till(t + 4.0)
-	world.rows_flare()
-	sfx.next_note("wide", yaw)
-	await _till(t + 5.5)
-	world.rows_white(3.5)
+	sfx.music_go()
+	await _till(t + 0.4)
+	_now("it is as bright as it can be")
+	world.near_bright(1.2)
+	sfx.next_note("wide", rooms_yaw)
+	if called:
+		nb("380.5", 6.0)
+	await _till(t + 3.0)
+	_now("it turns white")
+	world.near_white(4.0)
+	await _till(t + 4.2)
+	if called:
+		hud.neighbour_unsay(2.0)
+	await _till(t + 7.0)
+	_now("it goes to the middle")
+	sfx.next_exact(true)
+	world.near_middle(2.0)
 	await _till(t + 9.0)
-	world.rows_middle(2.0)
-	await _till(t + 10.0)
-	world.rows_light(false)
-	await _till(t + 14.0)
+	sfx.next_note("flat")
+	next_aloud("380.7" if not forgot and _you_said_hello else "380.6")
+	await _till(t + 12.0)
+	_now("the rooms go away")
+	world.rows_away(7.0)
+	await _till(t + 20.0)
 
-	_mark("380.2c")
-	sfx.blip("choice")
-	var from := clock
-	await hud.box(["", "", _whole("380.2c")], 8.0)
-	var pressed := clock - from < 7.95
-	moment.emit("the last box: " + ("key 3" if pressed else "nothing"))
-	if pressed:
-		sfx.blip("pick")
-		sfx.blip("sink")
+	if await _key3("380.2c", CALL):
 		await wait(4.0)                          # nobody answers
 	_mark("380.3")
+	_now("you, out loud")
 	hud.word(_whole("380.3"), -1.0, true)
 	await wait(2.6)                              # two seconds, once it stands
 	_cut("black")
 	await wait(2.0)
+
+
+## Its room, as near as it was at the wall, and the others round it.
+func _rooms_near(yaw: float) -> void:
+	rooms_yaw = yaw
+	_it_speaks_from("near")
+	world.near_rows(yaw, 2.0)
 
 
 # ------------------------------------------------------------------ jumping to a part (for playtests)
@@ -1727,7 +1951,7 @@ func _set_up_later(at: int) -> void:
 		_my_screen()
 		world.gaze_wall(0.0)
 		player.place(-5.6, -61.8 if at == AT_LEAVE else -59.0, FACING_WALL)
-		if at == AT_LET_GO:
+		if at in [AT_ARE_YOU_THERE, AT_ARE_YOU_THERE + 1]:
 			player.place(-5.6, -59.0, 0.0)
 			_gaze("on", 0.0)
 			world.gaze_press(0.25, 0.0)
@@ -1736,7 +1960,7 @@ func _set_up_later(at: int) -> void:
 			world.next_room_dark(true)
 			world.tall_come(0.0)
 			world.tall_to(0.85, 0.0)
-			world.rooms(2, 0.0)
+			world.rooms(1, 0.0)
 	_free()                                      # a scene that holds you does it itself
 	if at in range(AT_FIRST, AT_STAY):
 		hud.fade_black(0.0, 0.3)

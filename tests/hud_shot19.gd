@@ -51,10 +51,10 @@ func run() -> void:
 		"question": func() -> void: hud.ask(T("300.8")),
 		"trace_typing": func() -> void: later(0.5, func() -> void: hud.trace_add(T("341.4a"), "ok")),
 		"trace_rewriting": func() -> void:
-			var id: int = hud.trace_add(T("342.1a"), "ok")
+			var id: int = hud.trace_add(T("343.1a"), "ok")
 			later(0.4, func() -> void: until(hud.trace_rewrite.bind(id, T("201.1"), 1.4))),
 		"trace_leaking": func() -> void:
-			hud.trace_add(T("342.1a"), "ok")
+			hud.trace_add(T("343.1a"), "ok")
 			later(0.3, func() -> void: hud.trace_leak("do not want them reading")),
 		"trace_run": func() -> void: until(hud.trace_run.bind(many(40, 12), 2.0)),
 		"gaps_light": func() -> void: until(hud.gaps_light.bind(0.35, many(40, 12))),
@@ -94,7 +94,7 @@ func run() -> void:
 
 
 func many(count: int, gaps: int) -> Array:
-	var said := [T("201.1"), T("342.1a"), T("341.2a"), T("342.3a"), T("320.9b"), T("341.4a")]
+	var said := [T("201.1"), T("343.1a"), T("341.2a"), T("341.3a"), T("320.9b"), T("341.4a")]
 	var out := []
 	for i in count:
 		var gap := i * gaps / count != (i + 1) * gaps / count

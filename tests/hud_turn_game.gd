@@ -71,7 +71,7 @@ func ready() -> bool:
 		"mine":
 			return main.hud._under_label.modulate.a > 0.5
 		"way":
-			return main.story._us_ahead or main.world._words_where == "way"
+			return main.world._words_where == "way"
 	return true
 
 

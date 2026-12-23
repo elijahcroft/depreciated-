@@ -55,7 +55,7 @@ func build(parts: Array, sets: Array, kept: Array, hides: Array, hid: Array) -> 
 	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(centre)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", _box(Color(0.027, 0.043, 0.07, 0.97), Color(WIRE, 0.45), 24.0, 20.0))
+	panel.add_theme_stylebox_override("panel", _box(Color(0.027, 0.043, 0.07, 0.97), Color(WIRE, 0.45), 24.0, 14.0))
 	centre.add_child(panel)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 2)
@@ -66,7 +66,7 @@ func build(parts: Array, sets: Array, kept: Array, hides: Array, hid: Array) -> 
 	var list := GridContainer.new()                # down the first column, then the second
 	list.columns = 2
 	list.add_theme_constant_override("h_separation", 18)
-	list.add_theme_constant_override("v_separation", 2)
+	list.add_theme_constant_override("v_separation", 0)       # 22 rows have to fit at 1280x720
 	column.add_child(list)
 	var half := ceili(parts.size() / 2.0)
 	for i in parts.size():

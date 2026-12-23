@@ -2,7 +2,7 @@
 
 Follows `story/SCRIPT_V2_DRAFT.md`. All files are already balanced against each other: play them at the same volume.
 Everything is 16-bit wav, 22 050 Hz and mono, except the two versions of `first word` and `behind you 1` (stereo) and the
-single notes in `lights/` (32 000 Hz, mono). Together 23.2 MB. The 10-second `first word` is the one in use; without the long one it is 21.0 MB.
+single notes in `lights/` (32 000 Hz, mono). Together 27.7 MB. The 10-second `first word` is the one in use.
 
 **The idea.** Your half of the tune is F# E A B, a gap, C#. Next door's half is A B F# E, a gap, D. D is home, and only next
 door has it. The game's own note for next door (`ITS_NOTE`, 587.3 Hz) is that same D.
@@ -31,20 +31,30 @@ door has it. The game's own note for next door (`ITS_NOTE`, 587.3 Hz) is that sa
 | `09_it_comes_back` | 9, both versions | 10 s | the moment it throws, or the wall clears | rings out. Start `02_catch_loop` 7.6 s after it | no |
 | `stay_14_layer1` to `5` | STAY 14 | 17.90 s each | all five in the same frame, see below | **cut** when you press 1 on `Us.` | yes |
 | `stay_14_step_back` | STAY 14 | 5 s | each time next door steps back | rings out | no |
-| `stay_15_one_note_loop` | STAY 15 Let go | 12.00 s | the same frame as that cut | **cut** when the last letter goes | yes |
+| `stay_15_one_note_loop` | STAY 15 | 12.00 s | the same frame as that cut | **cut** when the last letter goes. It goes on under the next two | yes |
+| `stay_15_lines_going` | STAY 15 | 11.5 s, the notes 8.0 | with the first of the six lines that goes, over the one long note | rings out | no |
+| `stay_15_goodbye` | STAY 15 | 16 s | with `next door`, over the one long note, at half of it (-12 dB) until 8.5 s | **cut** at any moment, or it thins out by itself | no |
 | `stay_16_first_word_10s` | STAY 16 First word | 10.25 s | at 2.25 s | stops by itself at 12.0 s; the rest of the file is silence | no |
 | `stay_16_first_word_25s` | not in use: the same, if the moment should be longer one day | 25.55 s | at 2.25 s | stops by itself 25.05 s after it starts | no |
 | `leave_14_walk_1_next_door` and `_2_steps` | LEAVE 14 Go | 42.14 s each | both in the same frame, after `good`, as `Reading lab 1.` comes up. See below | **cut** both the moment you step over the edge. Any moment will do | yes |
 | `leave_15_behind_you_1_opening` | LEAVE 15 | 14.89 s | at 1.45 s | rings out under part 2 | no |
 | `leave_15_behind_you_2_thinning` | LEAVE 15 | 25 s | 8.89 s after part 1 starts | fade 1 s from the moment you see the rooms (T), wherever it is. If nobody turns, it ends in silence by itself | no |
-| `leave_15_behind_you_3_wiped` | LEAVE 15 | 11.05 s | at T | ends in nothing at T+11 | no |
+| `leave_15_one_note_loop` | LEAVE 15 | 12.00 s | at T, up over 1 s | fade 1 s when you press 3 | yes |
+| `leave_15_behind_you_3_yes` | LEAVE 15 | 20 s | when you press 3 the first time | ends in nothing | no |
+| `stay_16_home` | STAY 16, **off** | 6 s | when the yellow light becomes `us` | rings out | no |
+| `leave_15_behind_you_3_wiped` | not in use since Part 16 | 11.05 s | at T | ends in nothing at T+11 | no |
 
 **9.** The small light should move with the file: thrown at 0, too far and stopped at 1.9 s, starts back at 3.2, lands at 5.0 on D,
 with the whole home chord under it.
 
+**STAY 15.** `lines_going`: the game of catch from the morning after, half a throw each, and each time less comes back. Three notes, two, one, one.
+`goodbye`: next door's half, whole, once, A B F# E, in its own two instruments. In the place it has left empty for you all through the game
+you play your one note, C#. Then D would be next. Under its half each chord has a D in it, and it is left out.
+
 **LEAVE 15.** If T comes before part 2 has started, skip part 2. Part 2 has no D in it, so next door's note from behind you is the only
-one. In part 3 you play next door's half for it: three notes before the flare, which is left empty at T+4, one more at T+6.3 while
-the yellow turns white, and the last never comes.
+one. At T there is one held E, for as long as you wait. In `3_yes` the whole home chord sounds once, without its D, under next door's
+own note, which is that D. Then nothing under `I like the tests.` From second 12 you play next door's half for it, one note at a
+time, A B F# E, each further away than the one before. The last two places stay empty.
 
 ## STAY 14: which layer when
 

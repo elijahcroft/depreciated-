@@ -30,6 +30,10 @@ render.CHANGES.update({
     "opening": {"drone": (0.0, -6.0)},
     "walk": {"piano": (0.0, -13.0), "drone": (-2.0, -10.0)},
     "light note": {"piano": (0.0, -10.0), "tine": (0.0, -10.0)},
+    "lines going": {"piano": (0.0, -13.0), "tine": (-3.0, -12.0)},
+    "goodbye": {"piano": (0.0, -11.0), "tine": (-2.0, -9.0), "strings": (-6.0, -6.0)},
+    "home": {"piano": (0.0, -9.0), "tine": (0.0, -8.0), "strings": (-9.0, -4.0)},
+    "behind you yes": {"piano": (0.0, -8.0), "strings": (-7.0, -5.0)},
 })
 
 
@@ -211,6 +215,89 @@ def do_lights(band):
         struck, held = blocks(heard, 0.1, 0.01).max(), blocks(heard, 0.4, 0.05).max()
         x = fade_out(x * 10 ** ((level + 1.2 - (struck + held) / 2) / 20), 1.4)
         write(path, small(x, True, "", 32000), rate=32000)
+
+
+# ---- Part 16: moments that are laid over what is already sounding, because the player decides when they come
+
+def some(perf, which):
+    """The same performance with only some of its notes."""
+    return {**perf, "notes": [q for q in perf["notes"] if which(q)]}
+
+
+def heard(x):
+    return loudness(np.repeat(x.mean(axis=1, keepdims=True), 2, axis=1))
+
+
+def without_d(x, down=14.0):
+    """A low G has a D among its overtones, and loud enough to hear when it is held. Not here: 14 dB less of just that."""
+    n = len(x) + SR
+    f = np.fft.rfftfreq(n, 1 / SR)
+    less = np.ones(len(f))
+    for d in (293.66, 587.33, 1174.7):
+        near = 12 * np.log2(np.maximum(f, 1.0) / d)                        # semitones
+        less *= 1 - (1 - 10 ** (-down / 20)) * np.exp(-0.5 * (near / 0.3) ** 4)
+    return np.fft.irfft(np.fft.rfft(x, n, axis=0) * less[:, None], n, axis=0)[:len(x)]
+
+
+def do_lines_going(band):
+    """Ends in nothing: the one long note is another file, and has been there all the time."""
+    p = S.lines_going()
+    shot(band, p, "stay_15_lines_going", -23.5, True, 11.5, 2.0)
+    print("    notes at", ", ".join(f"{p.sec(p.at(b, k)) - 0.05:.2f}" for b in range(1, 5) for k in (1, 2, 3)), "| D would be", f"{p.sec(p.at(4, 3)) - 0.05:.2f}")
+
+
+def do_goodbye(band):
+    """The thumb piano says each note of next door's and the strings hold it; the rest stays 8 dB under the two of them."""
+    p = S.goodbye()
+    perf = p.perform()
+    of = lambda name, *voices: band.part(some(perf, lambda q: q["part"] == name and q["voice"] in voices), name, 2.0)
+    a, b = int(1.0 * SR), int(8.6 * SR)
+    to = lambda x, level: x * 10 ** ((level - heard(x[a:b])) / 20)
+    line = to(of("tine", "friend"), -3.5) + to(of("strings", "friend"), 0.0)
+    rest = to(without_d(to(of("piano", "bass", "inner"), 0.0) + to(of("strings", "pad"), 0.0)), heard(line[a:b]) - 8.0)
+    yours = of("piano", "tune")
+    k = int((S.GOODBYE[4] + 0.05) * SR)
+    yours *= 10 ** ((blocks(line[a:b]).max() - 3.0 - blocks(yours[k:k + SR]).max()) / 20)          # your one note, not louder than any of its own
+    x = fade_out(clean(line + yours + rest)[:int(16.0 * SR)], 2.0)
+    write("stay_15_goodbye", small(x * gain(x[:b], -20.5, False), False, "goodbye"))
+
+
+def do_home(band):
+    """As loud as the two yellow notes: it is the third of them."""
+    _, x = whole(band, S.home(), 3.0)
+    x = clean(x)[int(0.03 * SR):int(6.0 * SR)]
+    x[:200] *= ramp(200)[:, None]
+    both = np.repeat(x.mean(axis=1, keepdims=True), 2, axis=1)
+    x = fade_out(x * 10 ** ((-24.0 + 1.2 - (blocks(both, 0.1, 0.01).max() + blocks(both, 0.4, 0.05).max()) / 2) / 20), 2.5)
+    write("stay_16_home", small(x, True, "home"))
+
+
+def do_waits(band):
+    p = S.waits()
+    perf, x = whole(band, p, 7.0)
+    y = rounds(clean(x), perf["length"])
+    write("leave_15_one_note_loop", small(y * gain(y, -31.0, True), True, "one note"))
+
+
+def do_behind_yes(band):
+    """Twenty seconds from the moment you ask, and then there is nothing at all. The four notes of the end are each 4.5 dB further off
+    than the one before, and only 2 dB further off in the room: what is left of them in the end is mostly the place they are in."""
+    n = int(20.0 * SR)
+    x = np.zeros((n, 2))
+    _, first = whole(band, S.behind_yes(), 1.0)
+    first = clean(first)[:n]
+    x[:len(first)] += first * 10 ** ((-30.0 - loudness(first[int(0.2 * SR):int(5.0 * SR)])) / 20)
+    for i, at in enumerate(S.AWAY):
+        perf = S.behind_away(i).perform()
+        dry = band.of["piano"].play(perf["notes"], perf["pedal"], int(8.0 * SR))
+        wet = band.room(dry)[:len(dry)]
+        dry *= 10 ** ((-28.0 - 4.5 * i - blocks(dry).max()) / 20)
+        wet *= 10 ** ((-35.0 - 2.0 * i - blocks(wet).max()) / 20)
+        one = clean(dry + wet)
+        a = int((at + 0.05 - S.LEAD) * SR)
+        m = min(len(one), n - a)
+        x[a:a + m] += one[:m]
+    write("leave_15_behind_you_3_yes", small(fade_out(x, 1.6), False, "behind you yes"))
 
 
 ALL = {k[3:]: v for k, v in list(globals().items()) if k.startswith("do_")}

@@ -485,6 +485,7 @@ render_mode unshaded, blend_premul_alpha, fog_disabled, depth_draw_never, cull_d
 uniform vec3 color : source_color = vec3(1.0);
 uniform vec2 fog_range = vec2(1.5, 28.0);
 uniform float clock = 0.0;
+uniform float shown = 1.0;
 varying float light;
 varying float flare;
 void vertex() {
@@ -501,7 +502,7 @@ void vertex() {
 		light *= 1.0 - smoothstep(0.12, 0.5, gone);
 	}
 	// they step aside for your eyes, and thin out into the fog
-	light *= smoothstep(0.35, 0.85, dist) * (1.0 - smoothstep(fog_range.x, fog_range.y * 1.15, dist));
+	light *= shown * smoothstep(0.35, 0.85, dist) * (1.0 - smoothstep(fog_range.x, fog_range.y * 1.15, dist));
 	// far ones keep a visible point
 	float grow = max(1.0, dist * 0.3);
 	VERTEX = (INV_VIEW_MATRIX * vec4(at.xyz + VERTEX * grow, 1.0)).xyz;
@@ -1474,6 +1475,7 @@ uniform vec2 from = vec2(0.0);
 uniform float age = 0.0;
 uniform float lasts = 1.0;
 uniform float seed = 0.0;
+uniform float beside = 1.0;         // on the floor of its own room
 varying vec3 at;
 void vertex() {
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -1483,7 +1485,7 @@ void fragment() {
 	float t = age - r / 18.0;
 	float said = smoothstep(0.0, 0.06, t) * (1.0 - smoothstep(lasts - 0.2, lasts, t));
 	float crest = pow(abs(sin(t * 15.0 + seed)), 7.0) * (0.55 + 0.45 * sin(t * 3.7 + seed * 2.0));
-	float ground = max(step(0.1, room_over(at.xz, 1.0)), step(0.1, box(at.xz, vec4(-20.5, -68.0, -12.5, -60.0), 5.0)));
+	float ground = max(step(0.1, room_over(at.xz, 1.0)), beside * step(0.1, box(at.xz, vec4(-20.5, -68.0, -12.5, -60.0), 5.0)));
 	ALBEDO = show(light_of(color) * ground * said * crest * 0.2 * exp(-r * 0.065));
 	ALPHA = hides(ALBEDO);
 	ALBEDO += ALPHA * DARK;
@@ -2147,6 +2149,9 @@ class Hung:
 	var grow_to := 0.0
 	var grow_t := 0.0
 	var grow_for := 0.0
+	var thin := -1.0                       # word_thin(): below 0, not asked for
+	var thins: Array[MeshInstance3D] = []  # the same letters, with strokes that can get thinner
+	var bar: MeshInstance3D
 
 
 ## A small light with a tail that has to keep up. When it stops short, the tail does not.
@@ -4812,7 +4817,7 @@ func near_marker() -> bool:
 
 func walkable(x: float, z: float) -> bool:
 	if _os_on:
-		return true
+		return _more.near_walkable(x, z)
 	if _square_only and _in_square() and not WORK_AREA.has_point(Vector2(x, z)):
 		return false
 	if absf(x) <= 4.6 and absf(z) <= 4.6:
@@ -4829,6 +4834,8 @@ func walkable(x: float, z: float) -> bool:
 		if x > -20.1 and x < -12.9 and z > -67.6 and z < -60.4:
 			return true
 	if absf(x) <= 1.7 and z < -68.0 and z > _out_z - 12.0:
+		if not _more.way_open(z):
+			return false
 		return _out >= 0.5 or _way_on and _fw >= 0.5 or _has_camera() and camera.global_position.z < HALL_Z0 + 0.4
 	# the door; it also stays walkable around you if it goes out while you are in it
 	if _in_door_zone(x, z):
@@ -5383,6 +5390,9 @@ func catch_position() -> Vector3:
 
 ## Standing over it: close enough to send it back, and to hide it.
 func near_catch() -> bool:
+	if _catch_now == "edge" and _more.way_blocked and _has_camera():
+		# you cannot get any nearer, so anywhere on the road beside it will do
+		return absf(camera.global_position.z - _catch_at.z) < 0.9 and absf(camera.global_position.x) < 2.0
 	return _catch_now in ["rest", "edge"] and _has_camera() and _flat_distance(camera.global_position, _catch_at) < 0.9
 
 
@@ -5398,6 +5408,8 @@ func catch_return(seconds: float = 1.4) -> void:
 	_catch_for = maxf(seconds, 0.2)
 	_catch_from = _catch_at
 	_ring_at(_catch_at, _its())
+	while _catch_now == "back" and is_inside_tree():
+		await get_tree().process_frame
 
 
 func catch_burn() -> void:
@@ -5686,7 +5698,8 @@ func _make_hung(h: Hung, eye: Vector3, fit: float) -> void:
 	h.thread.render_priority = LAYER_OFFER
 	var bar := QuadMesh.new()
 	bar.size = Vector2(maxf(h.half * 2.0, 0.16), 0.014)
-	_mesh_node(bar, h.thread, h.root).position.y = -0.21 * fit
+	h.bar = _mesh_node(bar, h.thread, h.root)
+	h.bar.position.y = -0.21 * fit
 	h.shed = _material("shed", SHED_SHADER, COL_FLAG)
 	h.shed.set_shader_parameter("own", COL_WIRE)
 	h.shed.render_priority = LAYER_OFFER
@@ -5718,7 +5731,7 @@ func hold_word_aim() -> int:
 	var best_a := deg_to_rad(9.0)
 	for i in _hung.size():
 		var h := _hung[i]
-		if h.dead >= 0.0 or h.sink >= 0.0 or h.age < 0.4:
+		if h.dead >= 0.0 or h.sink >= 0.0 or h.age < 0.4 or h.thin == 0.0:
 			continue
 		var to := h.root.position - eye
 		var along := clampf((fwd * to.length() - to).dot(side), -h.half, h.half)
@@ -7211,6 +7224,7 @@ func outside_end() -> void:
 	_os_where = "all"
 	if _more:
 		_more.rows_on = false
+		_more.near_off()
 	_os_back_on = false
 	_os_shut_t = -1.0
 
@@ -7554,6 +7568,8 @@ func gaze_word(seconds: float) -> void:
 	var at := Vector3(0, 0, -61)
 	if not _hung.is_empty():
 		at = _hung[0].to
+		if _hung[0].thins and _has_camera():
+			at = camera.global_position.lerp(at, _more.wall_near(camera.global_position))
 	_more.gaze_word(at, seconds)
 
 
@@ -7641,8 +7657,51 @@ func tall_go(seconds: float) -> void:
 	await _more.tall_go(seconds)
 
 
+## From the edge: one step too far, over it. A stop. Then back, all the way, and it stands in front of
+## you, behind the big word. Your square is yellow for as long as it does. The lights, the rooms and the signs
+## round the hall make way for it as it comes, and stay away until reset().
+func tall_return(seconds: float = 5.0) -> void:
+	_nb_left = true
+	await _more.tall_return(seconds)
+
+
 func tall_position() -> Vector3:
 	return _more.tall_position()
+
+
+## Up to six short lines round it, facing you. lines_go() takes the first one first.
+func lines_round(lines: PackedStringArray, seconds: float = 1.2) -> void:
+	_more.lines_round(lines, seconds)
+
+
+func lines_go(seconds: float = 8.0) -> void:
+	await _more.lines_go(seconds)
+
+
+## The corners of those lines, in the world, for whoever has to keep off them. None: [].
+func lines_points() -> Array:
+	return _more.lines_points()
+
+
+## Its light gets up and is as tall as you, inside its own room, and comes to the wall. The wall is
+## clear for as long as it stands there, and it is opposite you wherever you go along it.
+func next_stands(on: bool, seconds: float = 2.5) -> void:
+	await _more.next_stands(on, seconds)
+
+
+## While on, nobody goes further than the small light at the edge.
+func way_block(on: bool) -> void:
+	_more.way_blocked = on
+
+
+## From the edge, looking back: yours, dark, and next door's, with next door in their light.
+func rooms_behind(on: bool, seconds: float = 1.5) -> void:
+	_more.rooms_behind(on, seconds)
+
+
+## Yellow light comes up the road from behind you, passes you, and is gone.
+func way_glow(seconds: float = 2.5) -> void:
+	_more.way_glow(seconds)
 
 
 ## 0: only yours. 1: one on either side. 2: and the ones beyond those. 3: all of them.
@@ -7729,6 +7788,35 @@ func rows_middle(seconds: float) -> void:
 	_more.rows_middle(seconds)
 
 
+## In that direction: next door's room, as close as it was at the wall, and next door in it.
+func near_rows(yaw: float, seconds: float = 2.0) -> void:
+	_more.near_rows(yaw, seconds)
+
+
+func near_rows_seen() -> bool:
+	return _more.near_rows_seen()
+
+
+## As bright as it can be, and it stays so.
+func near_bright(seconds: float = 1.2) -> void:
+	_more.near_bright(seconds)
+
+
+## Yellow to white, from the top down.
+func near_white(seconds: float = 4.0) -> void:
+	await _more.near_white(seconds)
+
+
+## Only a light now. Straight to the exact middle of its room.
+func near_middle(seconds: float = 2.0) -> void:
+	await _more.near_middle(seconds)
+
+
+## All of them go away from you, until there are hundreds of small white lights, and nobody can say which it was.
+func rows_away(seconds: float = 7.0) -> void:
+	await _more.rows_away(seconds)
+
+
 ## "behind": from now on they only come behind you, as you are standing at this moment.
 func outside_lights_where(where: String) -> void:
 	_os_where = where
@@ -7751,16 +7839,36 @@ func lights_hold(on: bool) -> void:
 	_more.held = on
 
 
+## A yellow one that you did not look into being: too far, a stop, and back to your left. There it waits.
+func last_light_left(seconds: float = 2.0) -> void:
+	await _more.last_light_left(seconds)
+
+
+func last_light_looked() -> bool:
+	return _more.last_light_looked()
+
+
+## You did not turn to it: it comes to where you look.
+func last_light_come(seconds: float = 1.2) -> void:
+	await _more.last_light_come(seconds)
+
+
+## It is this word now, right where it is.
+func last_light_word(text: String, seconds: float = 0.5) -> void:
+	_more.last_light_word(text, seconds)
+
+
 # words
 
-## Up out of the floor, bigger than any before it, between you and the way out.
-func word_rise(text: String, seconds: float = 0.6) -> void:
+## Up out of the floor, bigger than any before it, between you and the way out. With before_you, and if you
+## are looking somewhere else than at the way out: in the middle of what you see at that moment.
+func word_rise(text: String, seconds: float = 0.6, before_you: bool = false) -> void:
 	_clear_hung()
 	if text == "":
 		return
 	var eye := camera.global_position if _has_camera() else Vector3(0, EYE, -58)
-	var out := Vector3(-eye.x, 0, HALL_Z0 - eye.z)
-	out = out.normalized() if out.length() > 0.5 else Vector3.FORWARD
+	_more.word_place(before_you)
+	var out: Vector3 = _more._word_ahead(eye)
 	var h := Hung.new()
 	h.word = text
 	h.pixel = 0.0074
@@ -7769,9 +7877,18 @@ func word_rise(text: String, seconds: float = 0.6) -> void:
 	h.from = Vector3(h.to.x, UNDER_DEPTH, h.to.z)
 	h.up_for = maxf(seconds, 0.001)
 	_make_hung(h, eye, h.pixel / (OFFER_PIXEL * 1.12))
+	_more.thin_letters(h)
 	if seconds <= 0.0:
 		h.age = 1.0
 		_now()
+
+
+## The word of word_rise() gets thinner: 1 as it stands, 0 gone. All its letters together, and they stay white.
+## Nothing breaks off it, that is what hold_word_set() does.
+func word_thin(amount: float) -> void:
+	for h in _hung:
+		if h.thins:
+			h.thin = clampf(amount, 0.0, 1.0)
 
 
 ## Its first letter: 1, a capital twice as tall as the others. 0: as it was.
@@ -7850,6 +7967,19 @@ func names_keep_off(rects: Array) -> void:
 		ages.append(age)
 	_name_off = there
 	_name_off_age = ages
+
+
+## What the HUD's words are never on, for hud.words_keep_off(): in the pixels of Camera3D.unproject_position(),
+## each always at the same index, and without area while it is not there or behind you.
+## 0: next door's head and shoulders, where it stands close. 1: the big word, its letters. 2 to 7: the lines of
+## lines_round(). 8, 9: the two rooms of rooms_behind(), yours and next door's.
+func keep_off_rects() -> Array:
+	return _more.keep_off_rects()
+
+
+## All of next door, from head to foot. No area when it is not close.
+func keep_off_whole() -> Rect2:
+	return _more.keep_off_whole()
 
 
 ## Where the lights of the row at the wall lie, for hud.keep_clear_from(). No row there: empty.
@@ -7947,12 +8077,22 @@ func search_back(seconds: float = 3.0) -> void:
 	await _more.search_back(seconds)
 
 
-## Where what next door says belongs now: "wall", "tall" or "way".
+## Where what next door says belongs now: "wall", "tall" or "way", "stands" when it stands at the wall,
+## "near" outside. With the last three it is over its head, or beside it, and never on it.
 func words_from(where: String) -> void:
 	_words_where = where
+	_more.words_beside = false
 
 
 func words_at() -> Vector3:
+	if _words_where == "stands" and _more.back_fig.visible and _more.back_p > 0.3:
+		return _more.by_head(_more.back_place(), _more.BACK_TALL)      # you look back at it from the edge
+	if _words_where == "stands" and _more._stands():
+		return _more.by_head(_more.tall_at, _more.tall_big, true)       # over it is LAB 1
+	if _words_where == "near" and _more.near_on:
+		return _more.by_head(_more.near_place(), 1.0)
+	if _words_where == "tall" and _more.tall_near:
+		return _more.by_head(_more.tall_at, 1.12)
 	if _words_where == "tall" and _more.tall_now != "":
 		return _clear_over(tall_position() + Vector3(0, 0.2, 0))
 	if _words_where == "way" and _catch_now != "":
@@ -8218,6 +8358,7 @@ func _looked_offer() -> Offered:
 
 
 func _clear_hung() -> void:
+	_more.word_way = Vector3.ZERO
 	for h in _hung:
 		if is_instance_valid(h.root):
 			h.root.queue_free()
@@ -8226,6 +8367,7 @@ func _clear_hung() -> void:
 
 
 func _update_hung(dt: float) -> void:
+	_more.word_patch.visible = false
 	if _hung.is_empty():
 		return
 	var there := 1.0
@@ -8237,6 +8379,11 @@ func _update_hung(dt: float) -> void:
 		there = _hung_leave / _hung_leave_for
 	var aim := hold_word_aim()
 	var eye := camera.global_position if _has_camera() else Vector3(0, EYE, 0)
+	var low_by: float = _more.word_low()         # next door is back, and stands behind it
+	_more.word_patch.visible = low_by > 0.0 and is_instance_valid(_hung[0].root)
+	if _more.word_patch.visible:
+		_more.word_patch.global_transform = _hung[0].root.global_transform
+		_more.word_patch_mat.set_shader_parameter("amount", _cover(0.8 * low_by * _hung[0].shown * there))
 	for i in _hung.size():
 		var h := _hung[i]
 		if not is_instance_valid(h.root) or h.root.is_queued_for_deletion():
@@ -8280,9 +8427,20 @@ func _update_hung(dt: float) -> void:
 		if not h.wet and pos.y > 0.0:
 			h.wet = true
 			_ring_at(pos)
+		if low_by > 0.0:
+			var under: Vector3 = _more._word_ahead(eye) * 2.2
+			pos = pos.lerp(Vector3(eye.x + under.x, 0.832, eye.z + under.z), low_by)      # and over the line with the key
+		var by := 1.0
+		if h.thins:
+			by = _more.wall_near(eye)                # a wall is there: nearer and smaller, it looks the same
+			pos = eye + (pos - eye) * by
 		h.root.position = pos
 		if pos.distance_to(eye) > 0.1:
-			h.root.basis = Basis.looking_at(pos - eye, Vector3.UP) if absf((pos - eye).normalized().y) < 0.98 else h.root.basis
+			h.root.basis = Basis.looking_at(pos - eye, Vector3.UP) if absf((pos - eye).normalized().y) < 0.98 else h.root.basis.orthonormalized()
+			if low_by > 0.0:
+				h.root.basis = h.root.basis.scaled(Vector3.ONE * lerpf(1.0, 0.5, low_by))
+			if by < 1.0:
+				h.root.basis = h.root.basis.scaled(Vector3.ONE * by)
 		var seen := smoothstep(0.1, 0.8, age) * there
 		var losing := clampf(-h.rate * 7.0, 0.0, 1.0)
 		var low := 1.0 - smoothstep(0.0, 0.6, h.shown)
@@ -8317,7 +8475,8 @@ func _update_hung(dt: float) -> void:
 			tone = COL_WIRE.lerp(COL_INK, 0.4)
 		h.thread.set_shader_parameter("color", tone)
 		h.thread.set_shader_parameter("amount", h.shown)
-		h.thread.set_shader_parameter("opacity", seen * lerpf(0.8, 1.3, h.hot) * (1.0 if h.dead < 0.0 else 0.0))
+		# with next door behind it the line goes: just under it there is the line with the key
+		h.thread.set_shader_parameter("opacity", seen * lerpf(0.8, 1.3, h.hot) * (1.0 - low_by) * (1.0 if h.dead < 0.0 else 0.0))
 		h.halo.set_shader_parameter("color", tone if h.dead < 0.0 else COL_FLAG)
 		var beat := 0.5 + 0.5 * sin(_clock * lerpf(5.0, 13.0, low))
 		h.halo.set_shader_parameter("opacity", seen * (0.12 + 0.7 * h.hot + losing * low * beat * 0.8) if h.dead < 0.0 else there * 2.4 * (1.0 - smoothstep(0.0, 0.35, h.dead)))
@@ -8326,6 +8485,8 @@ func _update_hung(dt: float) -> void:
 		h.shed.set_shader_parameter("clock", fposmod(_clock, 1000.0))
 		h.shed.set_shader_parameter("flow", (clampf(h.rate * 7.0, -1.0, 1.0) if absf(h.rate) > 0.015 else 0.0) if h.dead < 0.0 else -1.0)
 		h.shed.set_shader_parameter("opacity", seen if h.dead < 0.0 else burst)
+		if h.thin >= 0.0:
+			_more.thin_word(h, seen * lerpf(0.8, 1.0, h.hot))
 
 
 ## The first letter is a capital, and twice as tall as the rest, on the same line.
@@ -8728,13 +8889,15 @@ func _update_spot(_dt: float) -> void:
 	elif _gaze_state == "leaving":
 		# off you at once, then across the hall at a walk
 		var from := Vector3(_spot_from.x, 0, _spot_from.z)
-		var far := from.distance_to(NEXT_MIDDLE)
+		var to: Vector3 = _more.tall_p if _more.stands_light() > 0.0 else NEXT_MIDDLE     # if it has got up, it stands at the wall
+		var far := from.distance_to(to)
 		var gone := _spot_for - _gaze_left
 		var lift := minf(GAZE_ON + 0.4, far)
 		var up := minf(0.45, _spot_for * 0.2)
 		var on := smoothstep(0.0, up, gone) * lift + (far - lift) * clampf((gone - up) / maxf(_spot_for - up, 0.01), 0.0, 1.0)
-		_spot_at = from.move_toward(NEXT_MIDDLE, on)
+		_spot_at = from.move_toward(to, on)
 		amount = 1.0
+		dim = lerpf(1.0, 0.45, _more.stands_light() * smoothstep(0.4, 1.0, gone / maxf(_spot_for, 0.01)))      # and it is still yellow in there
 	elif _gaze_state == "hunting":
 		# straight at you, wherever you go. Fast, then sure of you
 		var way := _hunt_from - eye
@@ -9029,6 +9192,27 @@ func _update_catch(dt: float) -> void:
 			_catch_at = still
 			light = 1.15 + 0.15 * sin(t * 2.4)
 			glow = 1.4 + 0.2 * sin(t * 2.4)
+		"back" when _more.back_on:
+			# all the way back, and nothing else moves
+			at = _more.back_way(_catch_from, u)
+			tint = COL_WIRE.lerp(tint, smoothstep(0.0, 0.8 / _catch_for, u))
+			light = 1.35 + 0.2 * sin(at.distance_to(_catch_from) * 1.4) * (1.0 - u)
+			glow = 1.5 * (1.0 - u)
+			_catch_at = at
+			if u >= 1.0:
+				_catch_now = "kept"
+				_catch_t = 0.0
+				_more.back_got = 0.0
+		"kept":
+			# it has got there, and there it stays
+			at = _more.back_way(_catch_from, 1.0) + Vector3(0.1 * sin(_catch_t * 1.3), 0.12 * sin(_catch_t * 1.9), 0)
+			light = 1.35
+			glow = 0.0
+			_catch_at = at
+			if _more.back_p <= 0.0:
+				_catch_now = ""
+				_catch.root.visible = false
+				return
 		"back":
 			var foot := Vector3(-12.0, CATCH_Y, clampf(_catch_from.z, -66.5, -61.5))
 			if u < 0.75:
@@ -9059,10 +9243,11 @@ func _update_catch(dt: float) -> void:
 				_catch.root.visible = false
 				return
 	# a long way off it is still something you can see
-	var beyond := at.z < HALL_Z0
+	var home: bool = _catch_now == "kept" or _catch_now == "back" and _more.back_on
+	var beyond := at.z < HALL_Z0 or home
 	var far := _flat_distance(camera.global_position, at) if _has_camera() else 0.0
-	_more.door_lamp(at, light if beyond or _catch_now == "out" else 0.0, tint)
-	if beyond:
+	_more.door_lamp(at, light if (beyond or _catch_now == "out") and not home else 0.0, tint)
+	if beyond and not home:
 		at.y += 0.36 * smoothstep(0.0, 0.4, HALL_Z0 - at.z)      # there is no glass out there. It lies on the ground
 	if _catch_now in ["out", "ahead", "edge"] or beyond:
 		var seen := _seen_outside(at)
@@ -9079,11 +9264,20 @@ func _update_catch(dt: float) -> void:
 			_catch_star.visible = seen > 0.0
 			_catch_star_mat.set_shader_parameter("grow", 1.6 + far * 0.12)
 			_catch_star_mat.set_shader_parameter("opacity", 1.3 * light)
+	if home:
+		# one thing to follow with your eyes: as large as it needs to be, and with the figure at the end
+		size = maxf(1.0, far / 15.0)
+		_catch_star.visible = true
+		_catch_star.position = at
+		_catch_star_mat.set_shader_parameter("grow", 0.5 + far * 0.15)
+		_catch_star_mat.set_shader_parameter("opacity", light * (1.0 if _catch_now == "back" else 0.7))
 	var wide := 1.0
 	if beyond and _has_camera() and camera.global_position.z > HALL_Z0:
 		wide = 1.0 - minf(1.0, _more.door_light * 1.5)     # the opening has its own light on the ground, and that one stops at the wall
-	var layer := LAYER_LIGHT if beyond else LAYER_UNDER
+	var layer := 10 if home else LAYER_LIGHT if beyond else LAYER_UNDER
 	if _catch.mats[0].render_priority != layer:
+		_catch_star_mat.render_priority = 10 if home else LAYER_LIGHT
+		_catch_glow_mat.render_priority = 10 if home else 0
 		for m in _catch.mats:
 			m.render_priority = layer
 		_catch_glow.sorting_offset = 500.0 if beyond else 0.0      # out there it lies on what is black
@@ -9860,7 +10054,7 @@ func _update_outside_world(dt: float) -> void:
 			_os_add(Vector3(eye.x, 0.0, eye.z) + Vector3(cos(a), 0, sin(a)) * randf_range(0.2, 1.7))
 	_os_depth.position = Vector3(eye.x, 0, eye.z) - Vector3(0, 0, -58)
 	_os_depth_mat.set_shader_parameter("level", 2.0)
-	_os_depth_mat.set_shader_parameter("amount", 1.1 * smoothstep(60.0, 1100.0, float(_os_total)) * float(_os_where == "all" and not _more.rows_on))
+	_os_depth_mat.set_shader_parameter("amount", 1.1 * smoothstep(60.0, 1100.0, float(_os_total)) * float(_os_where == "all" and not _more.rows_on and not _more.near_on))
 
 	_os_back.visible = _os_back_on
 	_os_col.off()
@@ -10105,11 +10299,13 @@ func _update_next_door(dt: float) -> void:
 			_say_t = -1.0
 	_say_floor.visible = _say_t >= 0.0 and _floor_on and _more.solid <= 0.0
 	_say_mat.set_shader_parameter("age", _say_t)
+	_say_mat.set_shader_parameter("beside", 1.0 - _more.tall_only)
 	_labs = move_toward(_labs, 1.0 if _labs_on else 0.0, dt / 1.2)
-	_lab_one.visible = _labs > 0.0
-	_lab_two.visible = _labs > 0.0
-	_lab_one.modulate = Color(COL_INK, _alpha(0.62 * _labs * float(_nb_front > 5.55)))
-	_lab_two.modulate = Color(COL_WIRE, _alpha(0.62 * _labs))
+	var signs: float = _labs * (1.0 - _more.tall_only)       # next door is with you: they go out as the lamps do
+	_lab_one.visible = signs > 0.0
+	_lab_two.visible = signs > 0.0
+	_lab_one.modulate = Color(COL_INK, _alpha(0.62 * signs * float(_nb_front > 5.55)))
+	_lab_two.modulate = Color(COL_WIRE, _alpha(0.62 * signs))
 	_next_shown = move_toward(_next_shown, 1.0 if _next_on or _trade_on else 0.0, dt / 1.5)
 	_next_door.visible = _next_shown > 0.0
 	_solid.visible = _path_open and not _beyond.visible
@@ -10241,13 +10437,18 @@ func _update_next_door(dt: float) -> void:
 	var away: float = 1.0 if _nb_left else 0.0
 	if away > 0.0 and _more.tall_now == "come":
 		away = _more.tall_light
+	away = maxf(away, _more.stands_light())
 	if away > 0.0 or _nr_dark > 0.0:
 		_next_mats[0].set_shader_parameter("opacity", _next_mats[0].get_shader_parameter("opacity") * (1.0 - maxf(away, _nr_dark)))
 		_next_mats[1].set_shader_parameter("energy", _next_mats[1].get_shader_parameter("energy") * lerpf(1.0, 0.3, _nr_dark))
 		_next_mats[2].set_shader_parameter("opacity", 0.0)
 		_nb_puddle_mat.set_shader_parameter("opacity", 0.0)
 		unders *= 1.0 - _nr_dark
-	_more.marks_mat.set_shader_parameter("energy", _next_shown * _more.marks_p * lerpf(0.15, 0.6, _nw_level) * (1.0 - _nr_dark) * float(not _nb_dead))
+	_more.marks_mat.set_shader_parameter("energy", _next_shown * _more.marks_p * lerpf(0.15, 0.6, _nw_level) * (1.0 - _nr_dark) * (1.0 - _more.tall_only) * float(not _nb_dead))
+	if _more.tall_only > 0.0:
+		# next door is with you: its room makes way as the others do. It is dark already, there are only the wires
+		_next_mats[0].set_shader_parameter("opacity", _next_mats[0].get_shader_parameter("opacity") * (1.0 - _more.tall_only))
+		_next_mats[1].set_shader_parameter("energy", _next_mats[1].get_shader_parameter("energy") * lerpf(1.0, 0.13, _more.tall_only))
 	if _nb_dead:
 		# white, then what 12 went, then nothing
 		var over := _nb_end < 0.0

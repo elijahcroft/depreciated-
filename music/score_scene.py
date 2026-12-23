@@ -4,7 +4,7 @@ The game already gives next door one note of its own (sfx.gd, ITS_NOTE = 587.3 H
 the tune never reaches. So in STAY the music stops where that note is due, and in LEAVE the music never plays a D
 once you are listening for it: the only one is the game's own.
 """
-from score import Piece, three, wide, lights, telling, next_door
+from score import Piece, LEAD, three, wide, lights, telling, next_door
 
 
 def excerpt(p, first, last, name):
@@ -390,4 +390,132 @@ def light_note(name, part="piano"):
     p.tempo((1, 60), (2, 60))
     p.loud(part, (1, 46 if part == "piano" else 58), (2, 46))
     p.put(part, "tune" if part == "piano" else "friend", 1, f"1 {name} 1.7")
+    return p
+
+
+# ====================================================================== the endings of Part 16
+#
+# STAY 15 and LEAVE 15 wait for the player, so they are not pieces with a length but moments that can be laid over what is
+# already sounding. In both of them next door's half of the tune comes once: whole and warm in STAY, by next door itself, and in
+# LEAVE by the piano, in the voice every other light has, further away with every note. Neither ever gets its last note, and there
+# is no D in any of these, in any part: D is what next door itself hums while it stands there (sfx.tall, ITS_NOTE).
+
+def lines_going():
+    """The game of catch, half a throw each (bars 13 to 16 of it), and less comes back every time. Three notes, two, one, one.
+    The hand still goes where they were. Four bars, exactly eight seconds; what is left is the one long note."""
+    p = Piece("lines going", 4, seed=137)
+    p.tempo((1, 94), (3, 91), (4, 84), (5, 74))
+    p.loud("piano", (1, 52), (3, 48), (5, 38))
+    p.loud("tine", (1, 62), (3, 58), (4, 50), (5, 44))
+    p.loud("strings", (1, 32), (3, 26), (5, 20))
+    P, F = "piano", "tine"
+    p.put(P, "tune", 1, "1 F#5 0.95 +2; 2 E5 0.95; 3 A4 0.9 -2")
+    p.put(F, "friend", 2, "1 A3 1; 3 F#4 1 +3")
+    p.thud(P, 2, 2, "B3", -4)
+    p.put(P, "tune", 3, "1 B4 1.9 -2")
+    p.thud(P, 3, 3, "C#5", -4)
+    p.put(F, "friend", 4, "1 E4 2.6 -4 @40")                                # and where it would have come home, not even the hand
+    p.put(P, "bass", 1, "1 F#3 0.9 -4; 2 A3 0.8 -14; 3 F#3 0.8 -14")
+    p.put(P, "bass", 2, "1 B2 1.6 -8; 3 F#3 0.8 -14")
+    p.put(P, "bass", 3, "1 G3 1.6 -10")
+    p.put("strings", "pad", 1, "1 F#3 5.6", attack=0.9, release=1.4)
+    p.put("strings", "pad", 2, "1 B3 4.8", attack=1.0, release=1.6)
+    p.pedal((1, 1), (1, 3.8))
+    p.pedal((3, 1), (4, 1))
+    return fit(p, p.at(5), 8.0)
+
+
+GOODBYE = (0.95, 2.35, 3.75, 5.30, 6.95, 8.55)          # its six places, in seconds. In the last one there is nothing
+
+
+def goodbye():
+    """Next door's half, whole, once. In seconds, from the moment it says its name.
+    A, B, F#, E, and in the fifth place, which it has left empty for you all through the game, your one note: C#, on the piano. Then D
+    would be next. Under it the plainest harmony there is, one low note to each: D/F#, B minor, G, E minor, A. Every one of
+    the first four has a D in it, and it is left out, because next door is standing there humming it. In the fifth there is
+    none, and by then it has gone."""
+    p = Piece("goodbye", 1, seed=139, beats=17)
+    p.tempo((1, 60), (2, 60))
+    x = lambda t: 1 + (t - 1) / 17                                           # (loudness curves count in bars)
+    p.loud("tine", (1, 74), (x(4.7), 84), (x(6.3), 78), (2, 70))
+    p.loud("strings", (1, 46), (x(4.7), 58), (x(7.9), 52), (2, 40))
+    p.loud("piano", (1, 46), (x(4.7), 52), (x(7.9), 50), (2, 40))
+    a, b, c, d, e, _ = (1 + t for t in GOODBYE)
+    voice = lambda at, nm, n, push="", late="": f"{at:.2f} {nm} {n} {push} {late}"
+    p.put("tine", "friend", 1, "; ".join((voice(a, "A3", 1.5), voice(b, "B3", 1.5), voice(c, "F#4", 1.7, "+5"), voice(d, "E4", 3.4, "-1"))))
+    # the strings say it with it, and hold it where a thumb piano cannot
+    p.put("strings", "friend", 1, "; ".join((voice(a, "A3", 1.45, "+14"), voice(b, "B3", 1.45, "+16"), voice(c, "F#4", 1.60, "+30"))), attack=0.22, release=0.5)
+    p.put("strings", "friend", 1, voice(d, "E4", 3.1, "+18"), attack=0.22, release=2.2)
+    p.put("piano", "tune", 1, voice(e, "C#5", 5.0, "+4"))
+    for at, low, inner, late in ((a, "F#2", "F#3", 0.70), (b, "B1", "F#3", 0.70), (c, "G2", "B3", 0.78), (d, "E2", "G3", 0.82), (e, "A1", "E3", 0.80)):
+        p.put("piano", "bass", 1, f"{at:.2f} {low} {1.4 if at < e else 6.0} -2")
+        p.put("piano", "inner", 1, f"{at + late:.2f} {inner} 1.2 -6")
+    pad = lambda text, attack, release: p.put("strings", "pad", 1, text, attack=attack, release=release)
+    pad("1.00 F#3 3.75", 1.1, 0.9)
+    pad("1.00 A3 5.30", 1.1, 1.0)
+    pad(f"{b - 0.1:.2f} B2 1.5 -6", 0.7, 0.7)
+    pad(f"{c - 0.1:.2f} G2 1.65 -6; {d - 0.1:.2f} E3 1.75 -8", 0.6, 0.8)
+    # it thins out: E goes, then G, and the C# last, and then only the long note is there
+    pad(f"{c - 0.1:.2f} G3 4.7", 0.7, 1.2)
+    pad(f"{d - 0.1:.2f} B3 1.75", 0.7, 1.0)
+    pad(f"{e - 0.1:.2f} C#4 3.6", 0.9, 3.0)
+    p.pedal((1, a - 0.05), (1, b), (1, c), (1, d), (1, e), (1, 15.5))
+    return p
+
+
+def home():
+    """D. Soft, and nothing with it but itself an octave down: next door's thumb piano, the note its two yellow ones were
+    on the way to. For the moment the yellow light becomes the word. Not switched on: the owner chooses between this and silence."""
+    p = Piece("home", 1, seed=149, beats=6)
+    p.tempo((1, 60), (2, 60))
+    p.loud("tine", (1, 60), (2, 60))
+    p.loud("piano", (1, 40), (2, 40))
+    p.loud("strings", (1, 38), (2, 38))
+    p.put("tine", "friend", 1, "1 D5 4 -2; 1 D4 4 -6 @25")
+    p.put("piano", "bass", 1, "1 D3 4.5 -2 @40")
+    p.put("strings", "pad", 1, "1 D4 3.0 +8", attack=0.9, release=2.0)
+    p.pedal((1, 1), (1, 6))
+    return p
+
+
+def waits():
+    """E, and nothing else. The place in next door's tune where it stops and waits for the two that are missing."""
+    p = Piece("one note", 4, seed=151)
+    p.tempo((1, 60), (5, 60))
+    p.loud("strings", (1, 50), (5, 50))
+    p.loud("glass", (1, 50), (5, 50))
+    for nm in ("E3", "E4"):
+        p.put("strings", "pad", 1, f"1 {nm} 6 {-6 if nm == 'E4' else 0}", attack=2.6, release=2.6)
+        p.put("strings", "pad", 3, f"1 {nm} 6 {-6 if nm == 'E4' else 0}", attack=2.6, release=2.6)
+    p.put("glass", "pad", 2, "1 E6 6", attack=2.6, release=2.6)
+    p.put("glass", "pad", 4, "1 E6 6", attack=2.6, release=2.6)
+    return p
+
+
+AWAY = (12.3, 13.7, 15.1, 16.65)                          # seconds after you press
+
+
+def behind_yes():
+    """In seconds from the moment you ask. Your two notes, F# and A, under its one, at 0.4: that is the whole chord of home, once,
+    and it takes both of you. Its note thins out and yours are left without it."""
+    p = Piece("behind you yes", 1, seed=157, beats=20)
+    p.tempo((1, 60), (2, 60))
+    p.loud("piano", (1, 44), (2, 44))
+    p.loud("strings", (1, 42), (2, 42))
+    p.put("piano", "bass", 1, "1.35 F#2 5 -2")
+    p.put("piano", "inner", 1, "1.35 F#3 5 -2 @20; 1.35 A3 5 @45")
+    p.put("strings", "pad", 1, "1.15 A3 4.0", attack=0.8, release=2.0)
+    p.put("strings", "pad", 1, "1.15 F#3 5.6", attack=0.8, release=2.6)
+    p.pedal((1, 1.3), (1, 8.0))
+    return p
+
+
+def behind_away(i):
+    """The rooms go, and next door's half goes with them, in the voice every light has: A, B, F#, E. One note at a time, because each
+    is a room further off than the last (render_scene.py)."""
+    p = Piece("behind you away", 1, seed=163 + i, beats=6)
+    p.tempo((1, 60), (2, 60))
+    p.loud("piano", (1, 50 - 5 * i), (2, 50 - 5 * i))
+    p.put("piano", "tune", 1, f"1 {('A4', 'B4', 'F#5', 'E5')[i]} {(1.5, 1.5, 1.7, 2.6)[i]}")
+    p.pedal((1, 1), (1, (2.6, 2.6, 2.8, 4.2)[i]))
     return p

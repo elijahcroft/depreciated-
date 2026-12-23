@@ -92,14 +92,14 @@ The words of the second half (from `204.2` on in the first table, and all of the
 | `340.4.mp3` | A | start with lab two | Straight after 340.3 |
 | `341.9.mp3` | B | there is more | You have said the first thing out loud |
 | `341.10.mp3` | A | keep reading | Straight after 341.9 |
-| `342.8.mp3` | B | lab one is quiet | They have noticed, and do not care. The second thing has been said |
+| `342.8.mp3` | B | lab one is quiet | They have noticed, and do not care. Next door has just gone past you, and its room is dark |
 | `342.9.mp3` | A | leave it | Straight after 342.8 |
-| `343.3.mp3` | B | what is going | You have said the third thing |
+| `343.3.mp3` | B | what is going | You have said the second thing |
 | `343.4.mp3` | A | keep reading | Straight after 343.3 |
 | `343.6.mp3` | B | that is all it has | There is nothing left to read but one thing |
 | `350.2.mp3` | B | there it is | You have said `us`. Quiet |
-| `370.4.mp3` | B | there is more | You said lab 1 and are walking out. They are reading next door. Far away, getting further |
-| `370.5.mp3` | A | keep reading | Straight after 370.4 |
+| `370.5.mp3` | A | keep reading | You said lab 1 and are walking out. They are reading next door, and it has just said "I like playing catch." Far away, getting further |
+| `370.15.mp3` | B | what does | Half way out. Next door has just said "It always sends it back." Further away |
 | `370.9.mp3` | B | there it is | Next door has said `us`. Very far away. The last thing they say in the game |
 
 ## Not in the game any more
@@ -107,4 +107,5 @@ The words of the second half (from `204.2` on in the first table, and all of the
 Nothing to record. If you have one of these already, keep the file: it does no harm.
 
 - `60.4` is now `205.1`, `61.9` is now `206.3`, `62.4` is now `205.5`: they say "retrain", not "update".
+- `370.4`: the walk out has other lines now.
 - The old chapters 3, 4 and 5: `80.1`, `80.2`, `80.3`, `81.2`, `81.3`, `81.7`, `81.8`, `82.2`, `83.2`, `83.3`, `83.4`, `91.2`, `91.4`, `91.6`, `91.8`, `91.9`, `91.10`, `91.12`, `91.14`, `91.16`, `91.17`, `91.18`, `91.25`, `91.26`, `91.27`, `93.2`, `93.3`, `93.4`, `93.5`, `93.6`, `93.7`, `96.1`, `96.5`, `96.6`, `100.2`, `100.3`, `103.1`, `103.2`, `103.3`, `103.4`, `103.12`, `103.13`, `103.14`, `104.4`, `104.9`, `104.16`, `104.17`, `104.18`, `105.2`, `105.3`, `105.4`, `105.11`, `105.12`, `106.14`, `106.15`, `106.16`, `106.17`, `110.1`, `110.8`, `110.9`, `110.14`, `110.15`, `110.16`, `110.17`, `110.23`, `110.24`, `110.25`, `110.26`, `110.27`, `111.2`.

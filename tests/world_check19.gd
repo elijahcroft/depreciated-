@@ -9,6 +9,11 @@ var bad := 0
 var good := 0
 
 
+## The time in the game, so that it does not matter how fast the test runs.
+func now_ms() -> int:
+	return int(world._clock * 1000.0)
+
+
 func ok(what: String, right: bool) -> void:
 	if right:
 		good += 1
@@ -56,17 +61,17 @@ func returns(what: String, start: Callable, breaks: Callable, within := 0.5) -> 
 	await wait(0.15)
 	ok(what + ": is still going", not done[0])
 	breaks.call()
-	var t := Time.get_ticks_msec()
-	while not done[0] and Time.get_ticks_msec() - t < 3000:
+	var t := now_ms()
+	while not done[0] and (now_ms() - t) / Engine.time_scale < 3000:
 		await process_frame
-	ok(what + ": comes back", done[0] and Time.get_ticks_msec() - t < within * 1000.0)
+	ok(what + ": comes back", done[0] and (now_ms() - t) / Engine.time_scale < within * 1000.0)
 
 
 ## Runs to its end by itself, in the time it was given.
 func lasts(what: String, start: Callable, seconds: float) -> void:
-	var t := Time.get_ticks_msec()
+	var t := now_ms()
 	await start.call()
-	var took := (Time.get_ticks_msec() - t) / 1000.0 * Engine.time_scale
+	var took := (now_ms() - t) / 1000.0
 	ok("%s: %.2f s, asked for %.2f" % [what, took, seconds], absf(took - seconds) < 0.12 * Engine.time_scale + 0.1)
 
 

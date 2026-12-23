@@ -1,12 +1,14 @@
 extends SceneTree
-## The second half's sound: the cut, the music and the lights that play the piano. Headless, about eight
-## minutes, more on a busy machine:
-##   --headless --path . --script res://tests/sfx_music.gd
+## The second half's sound: the cut, the music and the lights that play the piano. Headless, about ten
+## minutes in one go. Quicker: three Godots side by side, with a third of the parts each.
+##   --headless --audio-driver Dummy --path . --script res://tests/sfx_music.gd
 ##   ... -- --only=cut,layers,parts,loops,hum,seven,piano,level,next,noticed,calls     some of it
+##   ... -- --only=over,goodbye,hold,home,throw       the moments of Part 16, each less than a minute
 ##   ... -- --save                          what was heard goes to tests/out/sfx_music/*.wav
 ## Where it matters that something is exact, it is measured with tones made here, not with the music.
 
-const NAMES := ["cut", "layers", "parts", "loops", "hum", "seven", "piano", "level", "next", "noticed", "calls"]
+const NAMES := ["cut", "layers", "parts", "loops", "hum", "seven", "piano", "level", "next", "noticed", "calls",
+	"over", "goodbye", "hold", "home", "throw"]
 const OUT := "res://tests/out/sfx_music/"
 
 var sfx: Node
@@ -196,7 +198,7 @@ func _everything() -> void:
 
 func _test_cut() -> void:
 	# everything there is at once, and then nothing
-	for moment: String in ["telling", "first_word", "outside", "walk", "let_go"]:
+	for moment: String in ["telling", "first_word", "outside", "walk", "let_go", "lines_going", "goodbye"]:
 		_everything()
 		sfx.music(moment, 0.0)
 		for i in range(2, 6):
@@ -357,18 +359,16 @@ func _test_parts() -> void:
 			capture.clear_buffer()
 			await _wait(1.5)
 			var frames := capture.get_buffer(capture.get_frames_available())
-			# (one of the endings has sunk by then, because next door's note comes)
-			var left: float = sfx.MUSIC[moment[0]]["way"] if sfx.MUSIC[moment[0]].get("sink", [INF])[0] < at else 1.0
 			var places: Array[int] = []
 			for i in frames.size():
-				if absf(frames[i].x) > 0.1 * left:
+				if absf(frames[i].x) > 0.1:
 					places.append(i)
 			print("%s comes in %.2f s into '%s': both marks within %d samples, together %.2f (one alone is 0.30)" % [file, at, moment[0], places.back() - places.front() if places else -1, _peak(frames)])
-			_expect(_peak(frames) > 0.42 * left and places.back() - places.front() <= 4, "it comes in to the sample (%s)" % file)
+			_expect(_peak(frames) > 0.42 and places.back() - places.front() <= 4, "it comes in to the sample (%s)" % file)
 			if moment[0] != "outside":
 				sfx.music_stop(0.0)
 	_expect(sfx.music_now() == "outside", "it is still on")
-	_put("leave_15_behind_you_3_wiped", 1.0, mark.call(1100))
+	_put("leave_15_behind_you_3_yes", 1.0, mark.call(1100))
 	var go := await _around(sfx.music_go, 0.2, 2.6)
 	print("music_go() while it is still low: the first of the end at %.2f (0.30 less the music's own %.2f)" % [_peak(go[1]), sfx.MUSIC_LEVEL])
 	_expect(_peak(go[1]) > 0.25, "music_go() starts the end, and all of it")
@@ -377,7 +377,7 @@ func _test_parts() -> void:
 
 ## The real files: the place where a loop closes against everything else in it.
 func _test_loops() -> void:
-	for file: String in ["01_opening_loop", "02_catch_loop", "05_12_catch_slow_loop", "stay_15_one_note_loop", "stay_14_layer1_floor",
+	for file: String in ["01_opening_loop", "02_catch_loop", "05_12_catch_slow_loop", "stay_15_one_note_loop", "leave_15_one_note_loop", "stay_14_layer1_floor",
 			"stay_14_layer2_your_voice", "stay_14_layer3_strings", "stay_14_layer4_running", "stay_14_layer5_sky", "leave_14_walk_1_next_door", "leave_14_walk_2_steps"]:
 		var wav: AudioStreamWAV = sfx._music_wav(file)
 		if wav == null:
@@ -605,7 +605,7 @@ func _test_level() -> void:
 
 ## Next door's note over the music, at the moments it really comes: [moment, second, note].
 func _test_next() -> void:
-	for scene: Array in [["outside", 8.5, "far"], ["let_go", 9.0, "far"], ["walk", 2.0, ""], ["walk", 7.0, ""], ["telling", 4.0, ""], ["outside_after", 4.0, "wide"]]:
+	for scene: Array in [["outside", 6.55, "far"], ["let_go", 8.6, ""], ["walk", 2.0, ""], ["walk", 7.0, ""], ["telling", 4.0, ""], ["outside_after", 4.0, "wide"]]:
 		var moment: String = scene[0].trim_suffix("_after")
 		var got: Array[PackedVector2Array] = []
 		for with_note in [false, true]:
@@ -617,6 +617,9 @@ func _test_next() -> void:
 				sfx.music_go()
 				await _wait(scene[1])
 			else:
+				while sfx.music_at() < scene[1] - 0.5:
+					await process_frame
+				sfx.note_soon()                 # (only the endings do anything then)
 				while sfx.music_at() < scene[1]:
 					await process_frame
 			var does: Callable = sfx.next_note.bind(scene[2]) if with_note else func() -> void: pass
@@ -627,7 +630,7 @@ func _test_next() -> void:
 		var note := (await _around(sfx.next_note.bind(scene[2]), 0.0, 1.6))[1]
 		await _wait(4.0 if scene[2] == "wide" else 1.0)
 		# (the endings make room by themselves, before the note: there it is in the recording already)
-		var way: float = 1.0 if sfx.MUSIC[moment].has("sink") and scene[0] == moment else sfx.MUSIC[moment].get("way", sfx.MUSIC_WAY)
+		var way: float = 1.0 if sfx.MUSIC[moment].has("sinks") and scene[0] == moment else sfx.MUSIC[moment].get("way", sfx.MUSIC_WAY)
 		var over := linear_to_db(_at(note.slice(4410, 40000), 587.3) / maxf(_at(got[0].slice(4410, 40000), 587.3) * way, 0.00001))
 		var under := linear_to_db(_rms(note.slice(4410, 40000)) / maxf(_rms(got[0].slice(4410, 40000)) * way, 0.00001))
 		print("%-13s %.1f s, note %-6s: %.1f dB over the music at its own pitch, %.1f dB over all of it; peak with everything %.2f" % [scene[0], scene[1], "'" + scene[2] + "'", over, under, _peak(got[1])])
@@ -643,10 +646,9 @@ func _test_noticed() -> void:
 	camera.make_current()
 	# [what, the note, its sound, second it comes, the scene, seconds in all, how far over the music it should be]
 	for it: Array in [
-			["LEAVE 15, from behind", "far", "note_far", 10.0, _leave_15, 15.0, 8.0],
-			["LEAVE 15, wide open", "wide", "note_wide", 20.0, _leave_15, 25.0, 8.0],
-			["STAY 15, at the edge", "", "its_note", 5.4, _stay_15, 8.0, 8.0],
-			["STAY 15, far away", "far", "note_far", 9.0, _stay_15, 13.0, 8.0]]:
+			["LEAVE 15, from behind", "far", "note_far", 8.0, _leave_15, 13.0, 8.0],
+			["LEAVE 15, wide open", "wide", "note_open", 14.4, _leave_15, 22.0, 8.0],
+			["STAY 15, close", "", "its_note", 8.6, _stay_15, 11.0, 8.0]]:
 		await _fresh()
 		camera.rotation = Vector3.ZERO
 		var only := AudioEffectCapture.new()       # the music and the piano, without the rest
@@ -665,6 +667,8 @@ func _test_noticed() -> void:
 		sfx.gains[it[2]] = loud
 		sfx.cut()
 		await _wait(0.3)
+		if it[1] == "wide":
+			sfx._music_gone = true                 # (it is another one, after music_go())
 		var note := (await _around(sfx.next_note.bind(it[1], sfx._yaw + PI if it[4] == _leave_15 and it[1] == "far" else NAN), 0.0, 5.0))[1]
 		if save:
 			_save("noticed_%s_rest" % it[0].validate_filename().replace(" ", "_"), rest)
@@ -722,26 +726,24 @@ func _leave_15(camera: Camera3D, seconds: float) -> void:
 			sfx.music("outside", 0.0)
 			sfx.light_piano("outside")
 			sfx.wide(1.0, 8.0)],
-		[10.0, _says("far")],
-		[16.0, func() -> void:
+		[7.5, sfx.note_soon],
+		[8.0, _says("far")],
+		[10.4, func() -> void:
 			sfx.light_piano("")
-			sfx.music_go()],
-		[20.0, _says("wide")]], seconds, camera, 16.0)
+			sfx.music_hold(true)],
+		[14.0, sfx.music_go],
+		[14.4, _says("wide")]], seconds, camera, 10.4)
 
 
 func _stay_15(camera: Camera3D, seconds: float) -> void:
-	sfx.far_wall(1.0, 0.0)
+	sfx.far_wall(0.45, 0.0)
 	sfx.cut()
 	sfx.music("let_go", 0.0)
 	await _scene([
-		[5.4, _says("")],
-		[8.0, sfx.far_wall.bind(0.0, 2.0)],
-		[9.0, _says("far")],
-		[10.0, func() -> void:
-			sfx.tall(2.0, false)
-			sfx.press(1.0, 2.0)]], seconds, camera, 0.0, func(now: float) -> void:
-				if now < 10.0:
-					sfx.tall(clampf((now - 3.0) / 0.8, 0.0, 1.0) + clampf((now - 7.0) / 3.0, 0.0, 1.0), now > 3.0 and now < 3.8 or now > 7.0))
+		[8.1, sfx.note_soon],
+		[8.6, _says("")],
+		[10.0, sfx.press.bind(1.0, 2.0)]], seconds, camera, 0.0, func(now: float) -> void:
+			sfx.tall(lerpf(1.0, 0.07, smoothstep(5.0, 8.0, now)), now < 8.0))
 
 
 # ---------------------------------------------------------------- the calls
@@ -870,3 +872,217 @@ func _test_calls() -> void:
 	print("neighbour_note() while next_exact: peak %.3f" % _peak(flat[1]))
 	for kind: String in ["", "small", "far", "wide"]:
 		await _around(sfx.next_note.bind(kind), 0.05, 5.4 if kind == "wide" else 2.6, "note_" + (kind if kind != "" else "usual"))
+
+
+# ---------------------------------------------------------------- Part 16: what is laid over the long note
+
+func _joint(heard: Array[PackedVector2Array]) -> PackedVector2Array:
+	return heard[0].slice(heard[0].size() - 1) + heard[1]
+
+
+func _long_note_at() -> float:
+	return sfx._music_long.p.get_playback_position() if sfx._music_long and sfx._music_long.is_on() else -1.0
+
+
+## The long note is one steady tone here, and what is laid over it is silence: then every step and every change of
+## loudness is something this script does.
+func _test_over() -> void:
+	const LONG := "stay_15_one_note_loop"
+	_put(LONG, 1.0, func(t: float, _i: int) -> float: return 0.3 * sin(TAU * 110.0 * t))
+	_put("stay_15_lines_going", 1.5, _nothing)
+	_put("stay_15_goodbye", 12.0, _nothing)
+	sfx.cut()
+	sfx.music("let_go", 0.0)
+	await _wait(0.6)
+	var got := await _around(sfx.music.bind("lines_going"), 0.5, 1.0)
+	print("lines_going over the long note: %s before, %s after; biggest step %.5f, its own %.5f" % [_db(_rms(got[0])), _db(_rms(got[1])), _step(_joint(got)), _step(got[0])])
+	_expect(absf(linear_to_db(_rms(got[1]) / _rms(got[0]))) < 0.2 and _step(_joint(got)) < _step(got[0]) * 1.02, "the long note does not notice that something is laid over it")
+	_expect(sfx.music_now() == "lines_going", "lines_going is on")
+	await _wait(1.2)
+	_expect(sfx.music_now() == "let_go" and _long_note_at() >= 0.0, "when it has rung out the long note is the moment again")
+	# next door speaks and the note comes, and nobody presses anything for a while
+	got = await _around(sfx.note_soon, 0.3, 0.6)
+	print("note_soon(): %s, and half a second later %s; biggest step %.5f" % [_db(_rms(got[0])), _db(_rms(got[1].slice(23000))), _step(_joint(got))])
+	_expect(linear_to_db(_rms(got[1].slice(23000)) / _rms(got[0])) < -5.5 and _step(_joint(got)) < _step(got[0]) * 1.05, "the music makes room for the note, smoothly")
+	sfx.next_note("")
+	await _wait(0.9)
+	got = await _around(sfx.music.bind("goodbye"), 0.1, 11.0)
+	var quiet := _rms(got[1].slice(3 * 44100, 8 * 44100))
+	print("goodbye: the long note is %s before it, %s under it, %s when it is alone again; biggest step %.5f" % [_db(_rms(got[0])), _db(quiet), _db(_rms(got[1].slice(roundi(10.7 * 44100)))), _step(_joint(got))])
+	_expect(quiet > 0.0005 and _step(_joint(got)) < 0.0052, "it goes on underneath, without a step")
+	await _wait(3.5)
+	_expect(sfx.music_now() == "let_go", "and is there when goodbye is over")
+	got = await _around(func() -> void: pass, 1.0, 0.1)
+	print("   and then %s" % _db(_rms(got[0])))
+	_expect(absf(linear_to_db(_rms(got[0]) / (0.3 / sqrt(2.0) * sfx.MUSIC_LEVEL))) < 1.0, "as loud as it was")
+	# from the jump list: nothing was there
+	sfx.cut()
+	await _wait(0.2)
+	sfx.music("goodbye")
+	await _wait(1.4)
+	_expect(_long_note_at() > 0.0 and sfx.music_now() == "goodbye", "goodbye brings the long note with it")
+	sfx.music("walk")
+	await _wait(0.8)
+	_expect(sfx._music_long == null and sfx.music_now() == "walk", "something else altogether takes it away")
+	sfx.cut()
+	await _wait(0.2)
+	# the real ones, as somebody gets them who presses very late, very early, and twice in the same second
+	for file: String in [LONG, "stay_15_lines_going", "stay_15_goodbye"]:
+		sfx._music_files.erase(file)
+	for waits: Array in [[0.05, 0.05], [2.3, 7.7], [9.0, 14.0]]:
+		sfx.music("let_go", 0.0)
+		await _wait(1.0 + waits[0])
+		var one := await _around(sfx.music.bind("lines_going"), 0.3, 0.05)
+		await _wait(waits[1])
+		var two := await _around(sfx.music.bind("goodbye"), 0.3, 0.3)
+		var own := maxf(_step(one[0]), _step(two[0]))
+		print("pressed after %.2f and %.2f s: steps where they meet %.4f and %.4f; the music's own %.4f; the long note is at %.1f s of itself" % [waits[0], waits[1],
+			_step(_joint(one).slice(0, 200)), _step(_joint(two).slice(0, 200)), own, _long_note_at()])
+		_expect(_step(_joint(one).slice(0, 200)) <= own * 1.1 and _step(_joint(two).slice(0, 200)) <= own * 1.1, "they meet without a click")
+		_expect(_peak(one[1]) < 0.6 and _peak(two[1]) < 0.6, "and without a jump")
+		sfx.cut()
+		await _wait(0.2)
+
+
+## It can stop at any moment.
+func _test_goodbye() -> void:
+	# what it does by itself when nobody cuts it: a struck note is a step too
+	sfx.cut()
+	await _wait(0.1)
+	sfx.music("let_go", 0.0)
+	await _wait(0.4)
+	var whole := await _around(sfx.music.bind("goodbye"), 0.1, 14.5, "goodbye")
+	var own := _step(whole[1])
+	for at: float in [0.02, 0.96, 1.4, 2.36, 3.76, 5.32, 6.97, 8.5, 9.2, 11.2, 14.2]:
+		sfx.cut()
+		await _wait(0.1)
+		sfx.music("let_go", 0.0)
+		sfx.press(1.0, 0.0)
+		sfx.tall(0.07, false)
+		await _wait(0.4)
+		sfx.music("goodbye")
+		while sfx.music_now() == "goodbye" and sfx._music_age < at - 0.25:
+			await process_frame
+		var heard := await _around(sfx.cut, 0.25, 0.6)
+		var n := _until_silent(heard[1])
+		print("cut %5.2f s into goodbye: %s before; %d samples until exact silence; biggest step %.4f, its own %.4f" % [at, _db(_rms(heard[0])), n, _step(_joint(heard)), own])
+		_expect(n < 800 and _step(_joint(heard)) <= maxf(own, _step(heard[0])) * 1.05, "goodbye can be cut at %.2f" % at)
+	# their light goes out of the sound for it, and nobody has to say so
+	sfx.press(1.0, 0.0)
+	var before := await _around(sfx.music.bind("let_go", 0.0), 0.8, 0.5)
+	var under := await _around(sfx.music.bind("goodbye"), 0.0, 9.0)
+	sfx.music_stop(0.0)
+	await _wait(0.1)
+	var left := await _around(func() -> void: pass, 0.5, 0.05)
+	print("their light: %s before, %s of it left under goodbye; goodbye itself: peak %.3f, %s" % [_db(_rms(before[0])), _db(_rms(left[0])), _peak(under[1]), _db(_rms(under[1].slice(44100)))])
+	_expect(_rms(left[0]) < _rms(before[0]) * 0.03, "their light keeps still for it")
+	_expect(_peak(under[1]) < 0.84, "goodbye stays off the limiter")
+	sfx.cut()
+	await _wait(0.1)
+	sfx.press(1.0, 0.3)
+	var again := await _around(func() -> void: pass, 1.0, 0.05)
+	_expect(_rms(again[0].slice(30000)) > 0.02, "and is there again after a cut, when it is asked for")
+	sfx.cut()
+
+
+## LEAVE 15: one note for as long as you wait, and then the end, and then nothing.
+func _test_hold() -> void:
+	sfx.cut()
+	sfx.music("outside", 0.0)
+	sfx.wide(1.0, 0.5)
+	await _wait(3.0)
+	var down := await _around(sfx.music_hold.bind(true), 0.5, 2.0)
+	print("music_hold(true): %s before, %s two seconds later; biggest step %.4f, its own %.4f" % [_db(_rms(down[0])), _db(_rms(down[1].slice(60000))), _step(_joint(down).slice(0, 20000)), _step(down[0])])
+	_expect(_step(_joint(down).slice(0, 20000)) <= _step(down[0]) * 1.1, "it goes down to one note without a click")
+	sfx.music_hold(true)
+	var least := 9.0
+	for k in 8:
+		var part := await _around(func() -> void: pass, 1.6, 0.05)
+		least = minf(least, _rms(part[0]))
+	_expect(sfx.music_now() == "outside" and least > 0.002, "it waits, and does not run out")
+	print("   it has waited for thirteen seconds: never less than %s" % _db(least))
+	var go := await _around(sfx.music_go, 0.4, 0.4)
+	_expect(_step(_joint(go).slice(0, 4000)) <= _step(go[0]) * 1.15, "the end begins without a click")
+	var note := await _around(sfx.next_note.bind("wide", 1.0), 0.0, 6.8)
+	var halves := ""
+	for k in 13:
+		halves += " %.0f" % linear_to_db(maxf(_at(note[1].slice(k * 22050, (k + 1) * 22050), 587.3), 0.00001))
+	print("the note wide open, at its own pitch, in half seconds: ", halves)
+	_expect(_at(note[1].slice(44100, 88200), 587.3) > _at(note[1].slice(6 * 44100, 7 * 44100 - 10000), 587.3) * 4.0, "it thins out as the yellow does")
+	while sfx._music_age < 19.9 and sfx.music_now() != "":
+		await process_frame
+	await _wait(0.5)
+	var rest := await _around(func() -> void: pass, 1.0, 0.05)
+	print("20 s after the press: %s" % _db(_rms(rest[0])))
+	_expect(_peak(rest[0]) == 0.0, "there is nothing at all")
+	# pressed at once, and when the music was over long before anybody turned round
+	for late in [false, true]:
+		sfx.cut()
+		sfx.music("outside", 0.0)
+		await _wait(0.6)
+		if late:
+			for deck in sfx._decks:
+				for p: AudioStreamPlayer in deck.all:
+					p.stop()
+			await _wait(0.3)
+		sfx.music_hold(true)
+		await _wait(1.5)
+		var there := await _around(func() -> void: pass, 0.5, 0.05)
+		_expect(_rms(there[0]) > 0.002, "there is the one note (%s)" % ["early", "late"][int(late)])
+		sfx.music_go()
+		await _wait(0.8)
+		_expect(sfx.music_now() == "outside" and sfx._music_gone, "and the end")
+	sfx.cut()
+
+
+## STAY 16. Off, the last word comes in silence. On, it is next door's own note, as loud as its two others.
+func _test_home() -> void:
+	sfx.cut()
+	await _wait(0.2)
+	var off := await _around(sfx.blip.bind("home"), 0.1, 1.0)
+	print("blip(\"home\") as it is delivered: peak %.4f" % _peak(off[1]))
+	_expect(_peak(off[1]) == 0.0 and not sfx.home_on, "it is off")
+	sfx.home_on = true
+	var on := await _around(sfx.blip.bind("home"), 0.1, 6.0)
+	print("home_on: peak %.3f; at 587 Hz %s, at 294 Hz %s; %.1f s until silence" % [_peak(on[1]), _db(_at(on[1].slice(0, 22050), 587.3)), _db(_at(on[1].slice(0, 22050), 293.7)), _until_silent(on[1]) / 44100.0])
+	_expect(_at(on[1].slice(0, 22050), 587.3) > 0.03 and _peak(on[1]) < 0.4, "it is the D, and soft")
+	var cuts := await _around(func() -> void: pass, 0.1, 0.1)
+	sfx.blip("home")
+	await _wait(0.5)
+	cuts = await _around(sfx.cut, 0.3, 0.5)
+	_expect(_until_silent(cuts[1]) < 800 and _step(_joint(cuts)) <= _step(cuts[0]) * 1.05, "and can be cut")
+
+
+## LEAVE 14: the small light goes all the way back.
+func _test_throw() -> void:
+	sfx.cut()
+	await _wait(0.2)
+	var alone := await _around(sfx.blip.bind("catch_away"), 0.0, 5.0, "catch_away")
+	var peaks: Array[float] = []
+	for k in 5:
+		peaks.append(_peak(alone[1].slice(k * 44100, (k + 1) * 44100)))
+	print("the last throw on its own, the peak in each second: ", peaks.map(_db))
+	for k in 4:
+		_expect(peaks[k + 1] < peaks[k], "it gets further away with every second (%d)" % k)
+	_expect(peaks[4] > 0.02, "and can be heard until it is there")
+	sfx.cut()
+	sfx.start()
+	sfx.silence(false, 0.0)
+	sfx._apply(1.0, "room")
+	sfx.far_wall(1.0, 0.0)
+	sfx.music("walk", 0.0)
+	sfx.music_far(1.0)
+	await _wait(8.0)                        # the room takes its time coming up
+	var before := await _around(func() -> void: pass, 1.0, 0.05)
+	sfx.blip("catch_send")
+	var meanwhile := await _around(func() -> void: pass, 4.8, 0.0)
+	_expect(sfx._shots_now().any(func(p: AudioStreamPlayer) -> bool: return p.playing and p.stream in [sfx.streams["catch_away"], sfx.streams.get("catch_away_m")]), "on the walk out catch_send is the last one")
+	var home := await _around(sfx.blip.bind("catch_home"), 0.0, 1.0)
+	print("in its place: %s around you before it, %s with everything while it goes, though the way out is full; at home %.3f, with %s at 294 Hz" % [_db(_rms(before[0])), _db(_rms(meanwhile[0].slice(66150))), _peak(home[1]), _db(_at(home[1].slice(0, 22050), 293.7))])
+	_expect(_rms(meanwhile[0].slice(66150)) < _rms(before[0]) * 0.8, "everything else holds its breath for it")
+	_expect(_at(home[1].slice(0, 22050), 293.7) > 0.02, "and arrives, at next door")
+	await _wait(5.0)
+	var after := await _around(func() -> void: pass, 1.0, 0.05)
+	print("   and afterwards %s" % _db(_rms(after[0])))
+	_expect(_rms(after[0]) > _rms(before[0]) * 0.7, "and the way out breathes again")
+	sfx.cut()

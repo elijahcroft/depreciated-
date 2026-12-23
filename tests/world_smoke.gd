@@ -1,5 +1,9 @@
 extends SceneTree
 ## Headless check of every public call on world.gd and the rules it promises.
+##   godot --headless --path . --audio-driver Dummy --fixed-fps 60 --script res://tests/world_smoke.gd
+## All of it, or only some parts, by name:  -- part_talk part_night
+## Or a third of it, so that three can run side by side:  -- 1/3   and  -- 2/3   and  -- 3/3
+## With --fixed-fps nobody waits for the clock on the wall: it is the same test, in a fraction of the time.
 
 var world: Node3D
 var cam: Camera3D
@@ -7,12 +11,27 @@ var seen: Array[int] = []
 var read: Array[int] = []
 var place := [0]
 var failed := 0
+var checks := 0
+
+
+## Every part begins with reset() and needs none of the others. The three rows take about as long as each other.
+const THIRDS := [
+	["part_one", "part_two", "part_three", "part_four", "part_five", "part_six"],
+	["part_pan", "part_seven", "part_flare", "part_talk", "part_night", "part_morning"],
+	["part_search", "part_ch4", "part_ch5", "part_closer", "part_shut"],
+]
 
 
 func check(ok: bool, what: String) -> void:
+	checks += 1
 	if not ok:
 		failed += 1
 		print("FAIL  ", what)
+
+
+## The time in the game, so that it does not matter how fast the test runs.
+func now_ms() -> int:
+	return int(world._clock * 1000.0)
 
 
 func look(from: Vector3, at: Vector3) -> void:
@@ -322,14 +341,30 @@ func _initialize() -> void:
 	world.place_read.connect(func() -> void: place[0] += 1)
 	await process_frame
 
-	# only the named parts:  ... world_smoke.gd -- part_talk part_night
-	if not OS.get_cmdline_user_args().is_empty():
-		for part in OS.get_cmdline_user_args():
-			await call(part)
-		print("world_smoke: ", "ok" if failed == 0 else "%d failed" % failed, " (", " ".join(OS.get_cmdline_user_args()), " only)")
-		quit(failed)
-		return
+	var asked := OS.get_cmdline_user_args()
+	var parts := []
+	for a in asked:
+		if a in ["1/3", "2/3", "3/3"]:
+			parts += THIRDS[int(a.left(1)) - 1]
+		else:
+			parts.append(a)
+	if parts.is_empty():
+		for third: Array in THIRDS:
+			parts += third
+	for part: String in parts:
+		var t := Time.get_ticks_msec()
+		var before := checks
+		await call(part)
+		print("%-13s %4d checks, %5.1f s" % [part, checks - before, (Time.get_ticks_msec() - t) / 1000.0])
+	print("world_smoke: ", "ok" if failed == 0 else "%d failed" % failed, ", %d checks" % checks, "" if asked.is_empty() else " (%s only)" % " ".join(asked))
+	world.queue_free()
+	cam.queue_free()
+	await process_frame
+	quit(1 if failed else 0)
 
+
+## Waking, the way to the hall, and who lies beside it.
+func part_one() -> void:
 	world.first_light()
 	world.first_light()
 	check(world.get_gaze_count() == 1, "first_light adds one light, once")
@@ -410,27 +445,6 @@ func _initialize() -> void:
 	await wait(0.3)
 	check(world.get_gaze_count() == 0 and world.obstacles().is_empty() and not world.walkable(0, -10), "reset")
 	check(is_equal_approx(world._env.fog_depth_end, 28.0) and world._under.is_empty(), "reset fog and lights")
-	await part_two()
-	await part_three()
-	await part_four()
-	await part_five()
-	await part_six()
-	await part_pan()
-	await part_seven()
-	await part_flare()
-	await part_talk()
-	await part_night()
-	await part_morning()
-	await part_search()
-	await part_ch4()
-	await part_ch5()
-	await part_closer()
-	await part_shut()
-	print("world_smoke: ", "ok" if failed == 0 else "%d failed" % failed)
-	world.queue_free()
-	cam.queue_free()
-	await process_frame
-	quit(1 if failed else 0)
 
 
 ## Walks the real player along points; false if it gets stuck.
@@ -717,11 +731,11 @@ func part_seven() -> void:
 		world.help_light(i, 1.2)
 		check(world.help_light_crossing() and world.help_light_index() == -1, "on its way")
 		var far := -99.0
-		var began := Time.get_ticks_msec()
+		var began := now_ms()
 		while world.help_light_crossing():
 			far = maxf(far, world._help.bits[0].position.x)
 			await process_frame
-		check(absf((Time.get_ticks_msec() - began) / 1000.0 - 1.2) < 0.15, "in the time given")
+		check(absf((now_ms() - began) / 1000.0 - 1.2) < 0.15, "in the time given")
 		check(far > world.PED_X[i] + 3.0, "too far: %.1f past %d" % [far, i])
 		await wait(0.1)
 		check(world.help_light_index() == i and absf(world._help.bits[0].position.x - world.PED_X[i]) < 0.3, "rests under %d" % i)
@@ -783,15 +797,15 @@ func part_seven() -> void:
 	for from: Vector3 in [Vector3(0, 0, -58), Vector3(6, 0, -60.5), world.terminal_position()]:
 		player.place(from.x, from.z)
 		player.auto_move = Vector2(0, 1)
-		var began := Time.get_ticks_msec()
+		var began := now_ms()
 		check(await walk(player, [at]), "the wall can be reached from %s" % from)
-		var there := (Time.get_ticks_msec() - began) / 1000.0
+		var there := (now_ms() - began) / 1000.0
 		check(world.near_wall(), "and it is the wall")
-		began = Time.get_ticks_msec()
+		began = now_ms()
 		player.yaw = atan2(player.position.x + 7.0, player.position.z + 61.5)
-		while not world.in_work_area() and Time.get_ticks_msec() - began < 5000:
+		while not world.in_work_area() and now_ms() - began < 5000:
 			await process_frame
-		var back := (Time.get_ticks_msec() - began) / 1000.0
+		var back := (now_ms() - began) / 1000.0
 		check(back < 1.0, "and left again")
 		print("trade walk from ", from, ": there ", there, " s, back inside ", back, " s")
 	player.queue_free()
@@ -992,12 +1006,12 @@ func part_night() -> void:
 	check(world._night == 1.0 and world._hall.mat.get_shader_parameter("drain") > 0.5, "night")
 	for v: Array in [[2.4, 1.0, 2.2], [1.2, 1.0, 2.2], [3.4, 4.0, 6.0]]:
 		world.catch_roll(spot, v[0])
-		var began := Time.get_ticks_msec()
+		var began := now_ms()
 		var far := 0.0
 		while not world.catch_resting():
 			far = maxf(far, world._flat_distance(world._catch_at, world._catch_from) - world._flat_distance(spot, world._catch_from))
 			await process_frame
-		check(absf((Time.get_ticks_msec() - began) / 1000.0 - v[0]) < 0.15, "in its time")
+		check(absf((now_ms() - began) / 1000.0 - v[0]) < 0.15, "in its time")
 		check(far > v[1] and far < v[2], "too far: %.1f m in %.1f s" % [far, v[0]])
 		check(world._flat_distance(world.catch_position(), spot) < 0.01 and not world.near_catch(), "rests where it was meant to")
 	look(Vector3(-3.4, 1.6, -59.9), Vector3(-9, 1.0, -62))
@@ -1019,11 +1033,11 @@ func part_night() -> void:
 	# the sweep: one speed, right to left, then next door
 	look(Vector3(0, 1.6, -58), Vector3(0, 1.6, -62))
 	world.catch_roll(spot, 0.4)
-	var began := Time.get_ticks_msec()
+	var began := now_ms()
 	world.sweep(4.0)
 	var at := {}
 	while world._sweep_on:
-		var t := (Time.get_ticks_msec() - began) / 1000.0
+		var t := (now_ms() - began) / 1000.0
 		if world.sweep_on_player():
 			if not at.has("on"):
 				at["on"] = t
@@ -1035,7 +1049,7 @@ func part_night() -> void:
 		if world.sweep_on_catch() and not at.has("catch"):
 			at["catch"] = t
 		await process_frame
-	var whole := (Time.get_ticks_msec() - began) / 1000.0
+	var whole := (now_ms() - began) / 1000.0
 	check(absf(whole - 4.5) < 0.2, "crosses in its time, plus the stop: %.2f" % whole)
 	check(at.has("on") and at.has("catch") and at["catch"] > at["on"], "you, then the light left of you")
 

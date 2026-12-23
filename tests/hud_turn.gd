@@ -115,7 +115,7 @@ func set_up(with: String) -> void:
 	hud.neighbour_say(T("201.23"), 0.2)
 	if with == "the panel and a reply box":
 		hud.trace_add(T("201.1"), "ok")
-		hud.trace_add(T("342.1a"), "ok")
+		hud.trace_add(T("343.1a"), "ok")
 		hud.reply([T("230.4a"), T("230.4b")])
 	elif with == "a box in the panel":
 		hud.box([T("341.1a"), T("341.2a"), T("341.1c")], 0.0)

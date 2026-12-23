@@ -276,6 +276,7 @@ func _words_follow() -> void:
 	if not playing:
 		return
 	hud.neighbour_from(player.camera, story.words_at(), story.words_low)     # what next door says stands where it is
+	hud.words_keep_off(world.keep_off_rects(), world.keep_off_whole())       # next door close to you, the big word, the lines round it
 	hud.spare_light(player.camera, world.neighbour_position(), world.next_light_seen())
 	hud.keep_clear_from(player.camera, world.under_row_points())     # and never on the row of lights at the wall
 
