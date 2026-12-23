@@ -71,7 +71,7 @@ func _initialize() -> void:
 	sfx.typing(false)
 	sfx.typing(false)
 	await create_timer(0.1).timeout
-	_expect(await _heard("typing off", 0.3, 0.0) < 0.0005, "typing stops")
+	_expect(await _quiet("typing off", 0.3) < 0.0005, "typing stops")
 	for i in 60:
 		sfx.motion(1.0)
 		await create_timer(0.016).timeout
@@ -161,9 +161,7 @@ func _initialize() -> void:
 	sfx.gaze("hunting", 2.0)
 	_expect(await _heard("hunting", 1.4) > 0.1, "it is what the sound comes back as")
 	_expect(sfx._level["main"] == 1.0, "the silence is lifted")
-	sfx.gaze("turned", 2.5)
-	await create_timer(0.1).timeout
-	_expect(await _heard("the beat", 0.25, 0.0) < 0.001, "it stops dead")
+	_expect(await _after("the beat", sfx.gaze.bind("turned", 2.5), 700, 12000) < 0.001, "it stops dead")
 	await create_timer(2.3).timeout
 	_expect(sfx._wall.playing and not sfx._gaze.playing and not sfx._rush.playing, "it has gone next door")
 	sfx.next_door_watch(1.0)
@@ -190,9 +188,7 @@ func _initialize() -> void:
 	_expect(await _heard("now, hushed", 1.0) < 0.35, "it draws back for speech")
 	sfx.hush(false, 0.2)
 	await create_timer(0.4).timeout
-	sfx.retraining_now(false)
-	await create_timer(0.08).timeout
-	_expect(await _heard("stopped", 0.2, 0.0) < 0.002, "a dead cut")
+	_expect(await _after("stopped", sfx.retraining_now.bind(false), 700, 7500) < 0.002, "a dead cut")
 	sfx.blip("word_kept")
 	await create_timer(6.8).timeout
 	_expect(not sfx._ring.playing and sfx._stun == 1.0, "the ringing ends")
@@ -230,10 +226,9 @@ func _initialize() -> void:
 	sfx.gaze("leaving", 1.0)
 	await create_timer(0.1).timeout
 	_expect(sfx._gaze_wall == 1.0, "its half stays where it is")
-	sfx.blip("shut_off")
-	sfx.silence(true, 0.05)
-	await create_timer(0.07).timeout
-	_expect(await _heard("shut off, the cut", 0.15, 0.0) < 0.0005, "everything stops")
+	_expect(await _after("shut off, the cut", func() -> void:
+		sfx.blip("shut_off")
+		sfx.silence(true, 0.05), 4800, 12000) < 0.0005, "everything stops")
 	_expect(await _heard("shut off", 1.5) > 0.15, "one sound, even if silence is asked for")
 	await create_timer(1.4).timeout
 	_expect(await _heard("after it", 1.0, 0.0) < 0.0005, "then nothing")
@@ -356,7 +351,7 @@ func _initialize() -> void:
 	await create_timer(2.2).timeout
 	sfx.blip("cut")
 	await create_timer(0.1).timeout
-	_expect(await _heard("cut, facing", 0.3, 0.0) < 0.0005, "a cut stops placed sounds too")
+	_expect(await _quiet("cut, facing", 0.3) < 0.0005, "a cut stops placed sounds too")
 	for p: AudioStreamPlayer in sfx._shots_now():
 		_expect(not p.playing, "nothing left playing")
 	sfx.sweep(0.0)
@@ -417,7 +412,7 @@ func _initialize() -> void:
 	_expect(await _heard("nobody", 0.6, 0.0) < typing_peak * 0.35, "then nobody")
 	sfx.blip("desks_look")
 	await create_timer(0.1).timeout
-	_expect(await _heard("heads", 0.6, 0.0) < 0.0005, "no sound at all")
+	_expect(await _quiet("heads", 0.6) < 0.0005, "no sound at all")
 	var stopped: float = sfx._desks[0].get_meta("from")
 	sfx.desks_resume()
 	await create_timer(0.1).timeout
@@ -456,7 +451,7 @@ func _initialize() -> void:
 	await _heard("and is there", 2.0, 0.003)
 	sfx.silence(true, 0.0)
 	await create_timer(0.1).timeout
-	_expect(await _heard("silenced", 1.0, 0.0) < 0.0005, "silence stops it")
+	_expect(await _quiet("silenced", 1.0) < 0.0005, "silence stops it")
 	_expect(not sfx._self[0].playing and not sfx._self[1].playing, "really stops it")
 	sfx.silence(false, 0.0)
 	await create_timer(3.0).timeout
@@ -504,7 +499,7 @@ func _initialize() -> void:
 	await _heard("it is moving", 1.0)
 	sfx.crossing(0.1, false)
 	await create_timer(0.4).timeout
-	_expect(await _heard("it is still", 1.0, 0.0) < 0.0005, "still is silent")
+	_expect(await _quiet("it is still", 1.0) < 0.0005, "still is silent")
 	sfx.far_light(0.5)
 	_expect(await _heard("a long way out", 0.6) < 0.12, "far off")
 	sfx.last_update(true)
@@ -514,7 +509,7 @@ func _initialize() -> void:
 	await _heard("a number", 0.3, 0.1)
 	sfx.last_update(false)
 	await create_timer(0.1).timeout
-	_expect(await _heard("cut", 0.5, 0.0) < 0.0005, "and it is dead")
+	_expect(await _quiet("cut", 0.5) < 0.0005, "and it is dead")
 	_expect(not sfx._retraining and not sfx._last_update, "it is over")
 	sfx.silence(false, 0.0)
 	sfx.thin(0.0, 0.0)
@@ -582,7 +577,7 @@ func _initialize() -> void:
 	await _heard("retraining", 3.0, 0.1)
 	sfx.retraining(false)
 	await create_timer(0.1).timeout
-	_expect(await _heard("retraining off", 0.5, 0.0) < 0.02, "retraining ends in nothing")
+	_expect(await _quiet("retraining off", 0.5) < 0.02, "retraining ends in nothing")
 	sfx.hush(false, 0.0)
 
 	sfx.blip("living")
@@ -590,7 +585,7 @@ func _initialize() -> void:
 	await create_timer(0.3).timeout
 	sfx.blip("cut")
 	await create_timer(0.1).timeout
-	_expect(await _heard("cut", 1.5, 0.0) < 0.0005, "cut leaves nothing")
+	_expect(await _quiet("cut", 1.5) < 0.0005, "cut leaves nothing")
 	sfx.silence(true)
 	sfx.silence(false, 0.2)
 	await create_timer(0.3).timeout
@@ -622,7 +617,7 @@ func _initialize() -> void:
 	sfx.camera_room(false)
 	sfx.silence(true, 0.0)
 	await create_timer(0.06).timeout
-	_expect(await _heard("cut to black", 0.8, 0.0) < 0.0005, "the cut leaves nothing")
+	_expect(await _quiet("cut to black", 0.8) < 0.0005, "the cut leaves nothing")
 	sfx.silence(false, 0.0)
 	await create_timer(0.1).timeout
 	_expect(await _heard("hall", 3.4) < 0.6, "no tail of the hit is left when sound returns")
@@ -845,12 +840,37 @@ func _rest() -> void:
 	sfx.silence(false, 0.0)
 
 
+## What is heard between two samples after something was called, counted in the sound itself. By the clock it
+## cannot be done: without a sound card the sound comes 4096 samples at a time, every 93 ms, so a tenth of a
+## second after a stop the last of the old sound may or may not have been delivered. (Then these checks failed
+## now and then, with any sfx.gd.) A stop takes about 600 samples, the limiter's 90 with it.
+func _after(what: String, does: Callable, from: int, to: int) -> float:
+	AudioServer.lock()
+	capture.clear_buffer()
+	does.call()
+	AudioServer.unlock()
+	while capture.get_frames_available() < to:
+		await process_frame
+	return _loudest(what, capture.get_buffer(capture.get_frames_available()).slice(from, to), 0.0)
+
+
+## Silence, after something that has stopped: first the sound that was on its way already.
+func _quiet(what: String, seconds: float) -> float:
+	capture.clear_buffer()
+	while capture.get_frames_available() == 0:
+		await process_frame
+	return await _heard(what, seconds, 0.0)
+
+
 func _heard(what: String, seconds: float, least: float = 0.0005) -> float:
 	capture.clear_buffer()
 	await create_timer(seconds).timeout
+	return _loudest(what, capture.get_buffer(capture.get_frames_available()), least)
+
+
+func _loudest(what: String, frames: PackedVector2Array, least: float) -> float:
 	var peak := 0.0
 	var sum := 0.0
-	var frames := capture.get_buffer(capture.get_frames_available())
 	for f in frames:
 		var v := maxf(absf(f.x), absf(f.y))
 		peak = maxf(peak, v)

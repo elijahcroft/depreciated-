@@ -1619,6 +1619,9 @@ func music_go() -> void:
 				deck.all[i].stop()
 	_music_layers_to.fill(1.0)
 	_music_layers.fill(1.0)
+	# somebody may have turned round while the note was still there. What comes now is not under it any more
+	_music_way = 1.0
+	_music_way_left = 0.0
 	_begin([MUSIC[_music_now]["go"]], 0.0, 0.0)
 
 
@@ -2289,6 +2292,7 @@ class Deck:
 	var layers: Array[float] = [1.0, 0.0, 0.0, 0.0, 0.0]      # as they were last, if it is on its way out
 	var files: Array = []
 	var age := 0.0
+	var way := 1.0             # what next door leaves of it when it speaks (squared, as level is)
 
 	func is_on() -> bool:
 		return all.any(func(player: AudioStreamPlayer) -> bool: return player.playing)
@@ -2336,6 +2340,7 @@ func _play_deck(deck: Deck, files: Array, gain: float, from: float, seconds: flo
 	deck.files = files
 	deck.gain = gain
 	deck.age = 0.0
+	deck.way = _music_way if deck in _decks or _music_now == "outside" else 1.0
 	deck.to = 1.0
 	deck.speed = AT_ONCE if seconds <= 0.0 else 1.0 / seconds
 	deck.level = 1.0 if seconds <= 0.0 else 0.0
@@ -2352,11 +2357,10 @@ func _play_deck(deck: Deck, files: Array, gain: float, from: float, seconds: flo
 
 func _mix_deck(deck: Deck) -> void:
 	# (level is squared: a fade that is even to the ear)
-	var loud := deck.level * deck.level * deck.gain
+	var loud := deck.level * deck.level * deck.gain * deck.way * deck.way
 	if deck not in _decks:
-		deck.p.volume_linear = loud * (_music_way * _music_way if _music_now == "outside" else 1.0)
+		deck.p.volume_linear = loud
 		return
-	loud *= _music_way * _music_way
 	for i in deck.files.size():
 		if deck == _music_deck:
 			deck.layers[i] = _music_layers[i]
@@ -2417,6 +2421,9 @@ func _run_music(delta: float) -> void:
 		if not deck.is_on():
 			continue
 		deck.age += delta
+		# (what is on its way out stays as low as it was)
+		if deck == _music_deck or deck not in _decks and _music_now == "outside" and not _music_gone:
+			deck.way = _music_way
 		deck.level = move_toward(deck.level, deck.to, delta * deck.speed)
 		_mix_deck(deck)
 		if deck.level <= 0.0 and deck.to <= 0.0:

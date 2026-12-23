@@ -357,22 +357,21 @@ func _test_parts() -> void:
 			capture.clear_buffer()
 			await _wait(1.5)
 			var frames := capture.get_buffer(capture.get_frames_available())
+			# (one of the endings has sunk by then, because next door's note comes)
+			var left: float = sfx.MUSIC[moment[0]]["way"] if sfx.MUSIC[moment[0]].get("sink", [INF])[0] < at else 1.0
 			var places: Array[int] = []
 			for i in frames.size():
-				if absf(frames[i].x) > 0.05:
+				if absf(frames[i].x) > 0.1 * left:
 					places.append(i)
 			print("%s comes in %.2f s into '%s': both marks within %d samples, together %.2f (one alone is 0.30)" % [file, at, moment[0], places.back() - places.front() if places else -1, _peak(frames)])
-			_expect(_peak(frames) > 0.42 and places.back() - places.front() <= 4, "it comes in to the sample (%s)" % file)
+			_expect(_peak(frames) > 0.42 * left and places.back() - places.front() <= 4, "it comes in to the sample (%s)" % file)
 			if moment[0] != "outside":
 				sfx.music_stop(0.0)
 	_expect(sfx.music_now() == "outside", "it is still on")
 	_put("leave_15_behind_you_3_wiped", 1.0, mark.call(1100))
 	var go := await _around(sfx.music_go, 0.2, 2.6)
-	var marks := 0
-	for f in go[1]:
-		if absf(f.x) > 0.1:
-			marks += 1
-	_expect(marks > 0, "music_go() starts the end")
+	print("music_go() while it is still low: the first of the end at %.2f (0.30 less the music's own %.2f)" % [_peak(go[1]), sfx.MUSIC_LEVEL])
+	_expect(_peak(go[1]) > 0.25, "music_go() starts the end, and all of it")
 	_expect(sfx.music_now() == "", "a moment that has rung out is not on any more")
 
 
