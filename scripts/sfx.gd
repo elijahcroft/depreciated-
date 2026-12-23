@@ -1,9 +1,11 @@
 extends Node
-## All sound. Every buffer is synthesised once in _ready(); there are no audio files.
+## All sound. Every sound is synthesised, once, at the start. The music is not: that is files, in
+## audio/, and so are the piano notes some lights have. A file that is missing is silent.
 ## Every function is safe to call at any time, including before start().
 ##
 ## Buses:  SfxBed (hush) -> SfxGame (off in the camera room) -> SfxMain (silence, mute) -> Master
 ##         SfxCam (the camera's microphone) ------------------^
+##         SfxMusic ------------------------------------------^
 ## The only bus effect is a limiter on SfxMain. It is a safety net for pile-ups, and a browser
 ## build may ignore it; nothing else depends on an effect.
 ##
@@ -89,7 +91,7 @@ const CORRIDOR := PI
 const EARS := 8               # placed sounds at once
 const BEHIND_QUIET := 0.12
 const BEHIND_DULL := 0.65     # how much of a sound behind you is its muffled copy, if it has one
-const HAS_DULL := ["its_note", "its_say0", "its_say1", "its_say2", "its_say3",
+const HAS_DULL := ["its_note", "its_say0", "its_say1", "its_say2", "its_say3", "note_small", "note_flat", "flat_say",
 	"seven_note", "seven_say0", "seven_say1", "seven_say2", "seven_say3"]
 # made on the left, or leaving to it, or coming from it
 const AT_NEXT_DOOR := ["flare", "send_go", "send_land", "outside_help", "catch_roll", "catch_send"]
@@ -165,6 +167,106 @@ const SELF_GAP := [1.3, 2.7]  # seconds from one to the next, never the same twi
 const SELF_HOLD := 0.25       # it holds its breath this fast,
 const SELF_BREATHE := 1.6     # and lets it go this slowly
 
+## The second half (docs/PART15_BUILD.md, b.5).
+const UP_THE_HALL := 0.0      # the far wall, and the way out
+const FAR_SLIDE := 0.3        # the far wall, while it moves at an ordinary speed,
+const FAR_AIR := 0.085        # and what comes in while it stands open
+const TALL_LEVEL := 0.26      # next door itself, walking, at the moment it passes you
+const TALL_STILL := 0.45      # what is left of that when it stands
+const TALL_WALL := Vector2(-10.0, -4.5)        # from you to the place it comes out of the wall,
+const TALL_EDGE := Vector2(0.0, -48.0)         # and to the edge of the black
+const PRESS_LEVEL := 0.17
+const PRESS_ROUGH := 0.12     # the hard part of it, which comes late
+const PRESS_DUCK := 0.75      # how much of the room it takes
+const CREEP_LEVEL := 0.13
+const CREEP_FROM := 11.0      # metres away at 0,
+const CREEP_TO := 0.9         # and at 1: one step
+const CREEP_STEP := 0.5
+const SHEET_LEVEL := 0.17
+const SHEET_AT := Vector2(8.4, -8.4)   # their screen, from the middle of your square, in metres
+const SETTLE := 35            # milliseconds after a cut, and a mix: until nothing can still be on its way out
+const AT_ONCE := 1000000.0
+
+## Music. All of it was written and balanced together (music/scene/cues.md): one level for everything.
+const MUSIC_AT := "res://audio/"
+const MUSIC_LEVEL := 0.9       # (the loudest moment of STAY 16 stays under the limiter, with the lights on top)
+const MUSIC_LAYERS := 5
+const MUSIC_WRAP := 64        # samples a looping file has too many (tests/sfx_prepare.py)
+const MUSIC_OUT := 0.5        # what was playing, when something else begins
+const MUSIC_GO := 1.0         # what was playing, when you have seen it
+const MUSIC_WAY := 0.35       # what is left of it while next door says something
+const MUSIC_FAR_DB := -10.0
+## The two endings: next door's note has to be noticed there by somebody who is not waiting for it.
+const SINK_IN := 0.5          # the music sinks before the note, and not when it is there already
+const SINK_BACK := 2.5
+const SINK_WAIT := 1.2        # the note did not come: up again
+const SINK_GLASS := 0.5       # lights that are found meanwhile
+const SINK_WALL := 0.4       # the way out, closing
+const TUNED := 0.63           # the room's F and C, down to A and E
+const TUNE_IN := 2.0
+## The other one is "stay_16_first_word_25s". Only the one in use is in audio/.
+const FIRST_WORD := "stay_16_first_word_10s"
+## files: all of them start together, as layers of one sound. on: how many of them are heard from the start.
+## in: how it comes up, in seconds. from: where the files are started. (The first note is 0.05 s in, and we
+## are called when it should sound.) far: the layer music_far() turns down. way: what is left of it while
+## next door speaks, if not MUSIC_WAY. go: what music_go() goes on to. sink: seconds into the moment at which
+## it begins to make room by itself, because half a second later the story plays next door's note.
+const MUSIC := {
+	"opening": {"files": ["01_opening_loop"], "in": 4.0},
+	"catch": {"files": ["02_catch_loop"]},
+	"night": {"files": ["05_12_catch_slow_loop"]},
+	"forgetting_next_door": {"files": ["07_forgetting_next_door"], "way": 0.07},
+	"forgetting_you": {"files": ["07_forgetting_you"], "way": 0.07},
+	"again": {"files": ["09_it_comes_back", "02_catch_loop"], "on": 2},
+	"evening": {"files": ["05_12_catch_slow_loop"]},
+	"telling": {"files": ["stay_14_layer1_floor", "stay_14_layer2_your_voice", "stay_14_layer3_strings",
+		"stay_14_layer4_running", "stay_14_layer5_sky"], "in": 0.5},
+	"let_go": {"files": ["stay_15_one_note_loop"], "way": 0.22, "sink": [4.85, 8.45]},
+	"first_word": {"files": [FIRST_WORD, "next_door_yellow_1_too_far_E5", "next_door_yellow_2_back_Cs5"], "on": 3, "from": 0.03},
+	"walk": {"files": ["leave_14_walk_1_next_door", "leave_14_walk_2_steps"], "on": 2, "far": 1, "way": 0.28},
+	"outside": {"files": ["leave_15_behind_you_1_opening", "leave_15_behind_you_2_thinning"], "on": 2, "from": 0.03, "way": 0.09, "sink": [8.0],
+		"go": "leave_15_behind_you_3_wiped"},
+}
+const MUSIC_ROUND := ["01_opening_loop", "02_catch_loop", "05_12_catch_slow_loop", "stay_14_layer1_floor", "stay_14_layer2_your_voice",
+	"stay_14_layer3_strings", "stay_14_layer4_running", "stay_14_layer5_sky", "stay_15_one_note_loop", "leave_14_walk_1_next_door",
+	"leave_14_walk_2_steps"]      # those that go round
+## What comes in later than the rest of its moment has this many seconds of silence in front of it, in the
+## file itself. So nobody has to start it at the right time: it starts with the others, and falls where it
+## should to the sample, in a browser too. (The two yellow ones are next door's light in STAY 16: too far,
+## and back. In "stay_16_first_word_25s" they are at 23.08 and 24.03.)
+const MUSIC_LATE := {
+	"02_catch_loop": 7.6,
+	"leave_15_behind_you_2_thinning": 8.89,
+	"next_door_yellow_1_too_far_E5": 7.75,
+	"next_door_yellow_2_back_Cs5": 8.7,
+}
+const STEP_BACK := "stay_14_step_back"
+
+## Lights that play the piano: your five notes, in two octaves. There is no D. D is home, and that is
+## not yours to find.
+const PIANO_KEYS := {"A4": 440.0, "B4": 493.9, "Cs5": 554.4, "E5": 659.3, "Fs5": 740.0,
+	"A5": 880.0, "B5": 987.8, "Cs6": 1108.7, "E6": 1318.5, "Fs6": 1480.0}
+## The tune, being found. | is a breath. . is the gap in the tune.
+const PIANO_TRYING: Array[String] = ["Fs5", "|", "Fs5", "E5", "|", "Fs5", "E5", "A4", "|", "Fs5", "E5", "A4", "B4", "|"]
+const PIANO_ROUND: Array[String] = ["E5", "Fs5", "E5", "B4", "|", "A4", "B4", "E5", "Cs5", "|", "Fs5", "E5", "A4", "B4", ".", "Cs5", "|",
+	"E5", "Fs5", "A5", "Fs5", "|", "B5", "A5", "E5", "Fs5", "Cs5", "|", "E5", "B4", "A4", "Cs5", "B4", "|",
+	"Fs6", "E6", "A5", "B5", ".", "Cs6", "|", "B5", "A5", "Fs5", "E5", "Cs5", "|"]
+const PIANO_GAP := 0.5        # after a note, no other for this long,
+const PIANO_LEFT_OUT := 1.0   # or this long where one is missing,
+const PIANO_BREATH := 1.5     # or this long
+const PIANO_FORGET := 4.0     # nobody looked round: the phrase begins again
+const PIANO_LATE := 0.045
+const PIANO_RINGING := 4
+const PIANO_SOFT := -6.0      # in the endings, in decibels
+const PIANO_GLASS := 0.45     # what is left of the glass
+## Which notes go with the music. [until this second of the file, first letters, seconds between two]
+const PIANO_WHEN := {
+	"stay_16_first_word_10s": [[0.5, "", 0.0], [2.6, "FEA", 0.3], [4.2, "FEABC", 0.3], [6.4, "FEAB", 0.3], [8.6, "EB", 0.3]],
+	"stay_16_first_word_25s": [[0.5, "", 0.0], [2.7, "FEA", 0.3], [7.0, "FEABC", 0.3], [9.5, "FEAB", 0.3], [12.5, "EA", 0.3],
+		[14.2, "E", 0.3], [15.6, "EA", 0.3], [18.1, "EAB", 0.3], [21.7, "FEAB", 0.3], [23.9, "EB", 0.3]],
+	"leave_15_behind_you_1_opening": [[3.2, "FEAB", 0.3], [8.9, "EA", 0.3], [60.0, "FEAB", 1.6]],
+}
+
 ## Where next door used to speak. The room leans back, waits, and comes to again.
 const HOLE_LEFT := 0.1
 const HOLE_IN := 0.28
@@ -174,6 +276,7 @@ const BUS_MAIN := &"SfxMain"
 const BUS_BED := &"SfxBed"
 const BUS_GAME := &"SfxGame"
 const BUS_CAM := &"SfxCam"
+const BUS_MUSIC := &"SfxMusic"
 
 const VOICES := 16
 const TYPE_VOICES := 6
@@ -189,7 +292,7 @@ const SHOTS := ["word", "under", "echo", "op", "choice", "pick", "trace",
 	"help_overshoot", "help_land", "send_go", "send_land", "outside_help", "flare",
 	"word_lost", "word_kept", "sweep_stop", "sweep_go", "catch_roll", "catch_rest", "catch_send",
 	"catch_burn", "morning",
-	"screen_line", "red_out", "search_knock", "goodbye", "word_burn"]
+	"screen_line", "red_out", "search_knock", "goodbye", "word_burn", "gap", "told"]
 ## Heard in the camera room as well as in the game.
 const OVER_SHOTS := ["cam_on", "cam_off", "overheard", "cam_switch", "lab_lamp"]
 
@@ -404,10 +507,74 @@ var _self_only := 0.0         # the sweep is here, and there is nothing else
 var _hole := 0.0              # what is left of a hole's wait,
 var _hole_on := false
 var _hole_deep := 0.0         # and how far back the room is just now
+var _room_off := false        # there has been a cut(): no room until somebody asks for it
+var _note_wide_sides: Array[PackedFloat32Array] = []
+var _hushed := false          # and none of your own small sounds either
+var _room_due := -1.0         # it was asked for before the old one was gone
+var _settling := false        # the buses may not yet be as _level says they are,
+var _bed_settling := false    # or only the room's
+var _settling_since := 0
+var _decks: Array[Deck] = []
+var _piano: Array[Deck] = []
+var _music_files := {}
+var _music_now := ""
+var _music_gone := false      # music_go() has been called
+var _music_deck: Deck         # what is playing now. The others are on their way out
+var _music_layers: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0]
+var _music_layers_to: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0]
+var _music_layers_speed: Array[float] = [1.0, 1.0, 1.0, 1.0, 1.0]
+var _music_far := 0.0
+var _music_far_to := 0.0
+var _music_way := 1.0         # (squared, like every fade of the music)
+var _music_way_left := 0.0
+var _music_age := 0.0         # seconds since the moment began
+var _in_tune: Array[AudioStreamPlayer] = []    # the parts of the room that have a note in them
+var _tuned := 0.0
+var _piano_mode := ""
+var _piano_at := 0
+var _piano_phrase := 0
+var _piano_gap := 0.0
+var _piano_age := 99.0        # since the last note,
+var _piano_idle := 0.0        # and since anybody looked anywhere
+var _piano_last := 4
+var _piano_view: Variant = null
+var _piano_due := -1.0
+var _piano_due_note := ""
+var _piano_glass_left := 0.0  # some of the glass that went with it may still ring
+var _exact := false           # everything next door does is flat and exact
+var _from := NAN              # where next door is, if it is not in its room
+var _far_to := 0.0
+var _far_now := 0.0
+var _far_speed := 0.0         # how much of the opening in a second
+var _far_slide: Array[AudioStreamPlayer] = []
+var _far_body: AudioStreamPlayer
+var _far_air: Array[AudioStreamPlayer] = []
+var _far_heard := 0.0
+var _far_under := 1.0         # less of it while next door's note is there
+var _far_stale := false       # there has been a cut since it moved
+var _tall: Array[AudioStreamPlayer] = []       # its hum and its twin, its air and its twin
+var _tall_to := -1.0
+var _tall_at := -1.0
+var _tall_moving := false
+var _tall_heard := 0.0
+var _tall_walk := 0.0
+var _tall_time := 0.0
+var _press: Array[AudioStreamPlayer] = []
+var _creep: Array[AudioStreamPlayer] = []      # the line and its twin, the wiping and its twin
+var _creep_near := 0.0
+var _creep_was := 0.0
+var _creep_age := 9.0
+var _creep_heard := 0.0
+var _creep_speed := 0.0
+var _creep_walked := 0.0
+var _sheet: Array[AudioStreamPlayer] = []
+var _sheet_on := false
+var _sheet_from := SHEET_AT
+var _sheet_heard := 0.0
 var _level := {"room": 0.0, "tension": 0.0, "bed": 1.0, "main": 1.0, "door": 0.0,
 	"watch": 0.0, "game": 1.0, "cam": 0.0, "seen": 1.0, "dread": 0.0, "wall": 0.0, "night": 0.0,
 	"weight": 1.0, "outside": 0.0,
-	"thin": 0.0, "review": 0.0, "wide": 0.0, "drop": 1.0}
+	"thin": 0.0, "review": 0.0, "wide": 0.0, "drop": 1.0, "press": 0.0}
 var _tweens := {}
 
 
@@ -459,6 +626,17 @@ func _process(delta: float) -> void:
 	_run_wide(delta)
 	_run_self(delta)
 	_run_hole(delta)
+	_run_far_wall(delta)
+	_run_tall(delta)
+	_run_creep(delta)
+	_run_sheet(delta)
+	_run_music(delta)
+	if _settling or _bed_settling:
+		var since := Time.get_ticks_msec() - _settling_since
+		if since > SETTLE and AudioServer.get_time_since_last_mix() * 1000.0 < since - 5:
+			_open_buses()
+			if _room_due >= 0.0:
+				_room_back(_room_due)
 	if _typing:
 		_typing_wait -= delta
 		if _typing_wait <= 0.0:
@@ -509,12 +687,17 @@ func blip(kind: String) -> void:
 		_fade("night", 0.0, 0.0)
 		_end_sweep()
 		_shot(kind)
+	elif kind in ["catch_exact", "catch_back", "catch_slow"] or (_exact and kind == "catch_roll"):
+		_shot_at("catch_exact" if kind == "catch_roll" else kind, _next_at())
+	elif kind == "step_back":
+		_music_shot(STEP_BACK)
+	elif kind == "catch_stop" or (_exact and kind == "catch_rest"):
+		_stop_rolling()
+		_shot("catch_stop")
 	elif kind in ["catch_roll", "catch_send"]:
 		_shot_at(kind, NEXT_DOOR, randf_range(0.9, 1.0), randf_range(0.95, 1.06))
 	elif kind in ["catch_rest", "catch_burn"]:
-		for p in _shots_now():
-			if p.playing and p.stream in [streams.get("catch_roll"), streams.get("catch_roll_m")]:
-				p.stop()
+		_stop_rolling()
 		_shot(kind, 1.0, randf_range(0.96, 1.05) if kind == "catch_rest" else 1.0)
 	elif kind == "search_found":
 		_search_found()
@@ -586,6 +769,8 @@ func blip(kind: String) -> void:
 
 func ping() -> void:
 	_shot("ping")
+	if _piano_mode == "opening":
+		_play_piano(_piano_note())        # the first light has the first note
 
 
 ## A slow hollow chord: something arriving.
@@ -761,7 +946,7 @@ func gaze_weight(amount: float) -> void:
 ## The model next door. One soft note, always exactly this one, always from its side. Never vary
 ## it, and never use it for anything else: one day it is not going to come.
 func neighbour_note() -> void:
-	_shot_at("its_note" if _who == 6 else "seven_note", NEXT_DOOR)
+	_their_note_at(_next_at())
 
 
 ## A line from next door. The same mouth as the note, only moving: a scrap of a hum, a few
@@ -773,7 +958,11 @@ func neighbour_tick() -> void:
 	_last_say = i
 	if _retraining:
 		_retrain_give = 0.35
-	_shot_at(("its_say%d" if _who == 6 else "seven_say%d") % i, NEXT_DOOR, 2.0 if _retraining else randf_range(0.88, 1.0), randf_range(0.985, 1.015))
+	_give_way(0.6)
+	if _exact:
+		_shot_at("flat_say", _next_at())       # there is only the one
+		return
+	_shot_at(("its_say%d" if _who == 6 else "seven_say%d") % i, _next_at(), 2.0 if _retraining else randf_range(0.88, 1.0), randf_range(0.985, 1.015))
 
 
 ## The watchers are on the other room: their tone, through the wall, on someone else.
@@ -1173,10 +1362,17 @@ func count_light(number: int) -> void:
 
 
 ## The floor goes out of the room tone: it sinks, and is not there. False: it is there again, as if it
-## had never been anywhere.
-func drop(on: bool, seconds: float = 0.0) -> void:
+## had never been anywhere. 0 seconds is in this frame, and nothing sinks; left out, it takes its time.
+func drop(on: bool, seconds: float = -1.0) -> void:
 	_dropped = on
-	_fade("drop", 0.0 if on else 1.0, seconds if seconds > 0.0 else (0.9 if on else 3.0))
+	if on and seconds == 0.0:
+		_room_gone()
+		return
+	if _room_off:
+		if not on:
+			_room_back(seconds if seconds >= 0.0 else 3.0)
+		return
+	_fade("drop", 0.0 if on else 1.0, seconds if seconds >= 0.0 else (0.9 if on else 3.0))
 
 
 ## 0..1. Outside. The opening again and no room around it: every blip("light") gets all the space there
@@ -1195,6 +1391,293 @@ func from_afar(what: String, bearing: float) -> void:
 		return
 	_wide_quiet = 4.5 if what == "shut_off" else 2.5
 	_shot_at("afar_" + what, bearing)
+
+
+## A cut. Every sound there is stops in this frame, whatever it was, the ones that ring on and the
+## music too, and nothing of it is heard again. What is called after it, in the same frame or later, is
+## heard as it always is. The room is the exception: it stays away until silence(false, seconds) or
+## drop(false, seconds), and the player's own small sound and their steps with it (outside, wide() brings
+## the steps back). Three things are not sounds, and stay: night, gaze_weight, and next_exact.
+func cut() -> void:
+	if not _built:
+		return
+	_stop_everything()
+	_end_sweep()
+	_sweep_count = 0.0
+	for key: String in _tweens:
+		_tweens[key].kill()
+	_tweens.clear()
+	# a stopped sound is let out over the next few milliseconds, so none of this can click. A bus that is
+	# shut does click: they are left alone until there is nothing in them
+	AudioServer.lock()
+	for p: Node in get_children():
+		if p is AudioStreamPlayer:
+			p.stop()
+	AudioServer.unlock()
+	_settling = true
+	_settling_since = Time.get_ticks_msec()
+	_room_due = -1.0
+	_room_off = true
+	_hushed = true
+	_silenced = false
+	_ending = 0.0
+	_alone_next = ""
+	_gaze_state = "away"
+	_gaze_tone = 0.0
+	_gaze_wall = 0.0
+	_gaze_rush = 0.0
+	_gaze_room = 1.0
+	_gaze_rest = 1.0
+	_stun = 1.0
+	_stun_time = 0.0
+	_hold_heard = 0.0
+	_send = 0.0
+	_send_heard = 0.0
+	_reach = 0.0
+	_reach_room = 1.0
+	_reach_open = false
+	_motion_now = 0.0
+	_typing = false
+	_self_caught = 0.0
+	_dread_stop = 0.0
+	_dread_next = ""
+	_dread_open = 0.0
+	_dread_dip = 0.0
+	_night_open = false
+	_wide_quiet = 0.0
+	_wide_room = 1.0
+	_from = NAN
+	_dropped = true
+	_forget_second_half()
+	_forget_camera()
+	_forget_music()
+	_tuned = 0.0
+	light_piano("")
+	for key: String in ["tension", "door", "watch", "dread", "wall", "outside", "thin", "review", "wide", "press", "drop", "cam"]:
+		_level[key] = 0.0
+	for key: String in ["bed", "main", "game", "seen"]:
+		_level[key] = 1.0
+
+
+## The far wall, 0 shut to 1 open: something very heavy, sliding, straight up the hall. It is heard for
+## as long as it moves, and stops when it stops. What comes in while it is open is hardly a sound.
+func far_wall(open: float, seconds: float = 1.5) -> void:
+	if open > 0.0:
+		_need()
+	if _far_stale and open > 0.0:
+		_far_now = 0.0            # there was a cut: this is another time that it opens
+	_far_stale = false
+	_far_to = clampf(open, 0.0, 1.0)
+	if seconds <= 0.0:
+		_far_now = _far_to
+		_far_speed = 0.0
+	else:
+		_far_speed = absf(_far_to - _far_now) / seconds
+
+
+## Next door's one note, in one of the ways there are of saying it.
+## "": as always. "small": hardly at all. "flat": dead straight, switched on and switched off.
+## "wide": as open as it can be; it is all there for a second and a half, and then thins out to nothing
+## over three and a half more. "far": from a long way off.
+## bearing: the yaw at which you would be facing it. Left out, it is where it ought to be: "far" is up
+## the hall, or behind you while the music of "outside" is on; the others are where next door is.
+func next_note(kind: String = "", bearing: float = NAN) -> void:
+	_need()
+	var at := bearing if is_finite(bearing) else _next_at()
+	match kind:
+		"":
+			_their_note_at(at)
+		"small", "flat":
+			_give_way(1.1)
+			_shot_at("note_" + kind, at)
+		"far":
+			if not is_finite(bearing):
+				at = _yaw + PI if _music_now == "outside" else UP_THE_HALL
+			_give_way(1.6)
+			if _music_now == "outside":
+				_wide_quiet = maxf(_wide_quiet, 1.6)      # it holds its breath, as it does for from_afar()
+			_shot_at("note_far", at)
+		"wide":
+			_give_way(4.5)
+			_shot("note_wide")            # it is on every side of you
+		_:
+			push_warning("sfx.next_note: nothing called '%s'" % kind)
+
+
+## While on, next door has been retrained: its note, its lines and its throws are flat and exact. The
+## calls are the same ones. blip("catch_roll") becomes "catch_exact", and "catch_rest" "catch_stop".
+func next_exact(on: bool) -> void:
+	_exact = on
+
+
+## Where next door is speaking from, as a yaw, if that is not its room (0 is up the hall). NAN: its room
+## again. While tall() is on, it is wherever that is, and nobody has to say so.
+func next_from(bearing: float = NAN) -> void:
+	_from = bearing
+
+
+## Next door itself, on its feet: its note, low and close, and the air it moves. at: -1 the wall it comes
+## out of, 0 beside you, 1 the edge of the black, 2 gone. As often as you like; it keeps the last one.
+## Standing, it hums. tall(2.0, false) ends it.
+func tall(at: float, moving: bool) -> void:
+	_need()
+	_tall_to = clampf(at, -1.0, 2.0)
+	if _tall_heard <= 0.0:
+		_tall_at = _tall_to
+	_tall_moving = moving
+
+
+## 0..1. Their light, pressing down. 0 is their light as it always lies, and adds nothing to it. It takes
+## the room with it as it comes.
+func press(level: float, seconds: float = 1.0) -> void:
+	if level > 0.0:
+		_need()
+	_fade("press", clampf(level, 0.0, 1.0), seconds)
+
+
+## 0..1, every frame: one thin line, under the floor, coming from the far wall to one step away from
+## you. A quarter of a second without a word about it and it is gone.
+func creep(near: float) -> void:
+	_need()
+	_creep_near = clampf(near, 0.0, 1.0)
+	if _creep_heard <= 0.0:
+		_creep_was = _creep_near
+	_creep_age = 0.0
+
+
+## Their screen, in its corner: a thin hum. from_you: how far it is and which way, in metres, as (x, z),
+## every frame if you like. Without it, it is heard as from the middle of your square.
+func sheet(on: bool, from_you: Vector2 = SHEET_AT) -> void:
+	if on:
+		_need()
+	_sheet_on = on
+	_sheet_from = from_you
+
+
+## The very first sound there is.
+func first_sound() -> void:
+	_shot("ping")
+
+
+# ---- music. Which file is which moment is in MUSIC, and nobody else has to know.
+
+## Starts a moment from its beginning. seconds: how long it takes to come up, and what was playing to go.
+## Left out, it comes up the way the composer wrote it. The moment that is already on goes on as it is.
+func music(moment: String, seconds: float = -1.0) -> void:
+	if not MUSIC.has(moment):
+		push_warning("sfx.music: nothing called '%s'" % moment)
+		return
+	if moment == _music_now:
+		return
+	_need()
+	for deck in _decks:
+		_deck_out(deck, seconds if seconds >= 0.0 else MUSIC_OUT)
+	_music_now = moment
+	_music_age = 0.0
+	_music_gone = false
+	_music_far = 0.0
+	_music_far_to = 0.0
+	for i in MUSIC_LAYERS:
+		_music_layers_to[i] = 1.0 if i < MUSIC[moment].get("on", 1) else 0.0
+		_music_layers[i] = _music_layers_to[i]
+	_begin(MUSIC[moment]["files"], MUSIC[moment].get("from", 0.0), seconds if seconds >= 0.0 else MUSIC[moment].get("in", 0.0))
+
+
+## One layer of the moment, from 1. All of them run from the start, heard or not, as one sound: they
+## cannot come apart.
+func music_layer(number: int, on: bool = true, seconds: float = 1.5) -> void:
+	if number < 1 or number > MUSIC_LAYERS:
+		return
+	var i := number - 1
+	_music_layers_to[i] = 1.0 if on else 0.0
+	_music_layers_speed[i] = AT_ONCE if seconds <= 0.0 else 1.0 / seconds
+	if seconds <= 0.0:
+		_music_layers[i] = _music_layers_to[i]
+
+
+## 0..1: how far away next door is in "walk", 0 in the square and 1 at the edge. Its layer goes down by
+## ten decibels, the steps stay. Every frame if you like: it follows in about half a second.
+func music_far(amount: float) -> void:
+	_music_far_to = clampf(amount, 0.0, 1.0)
+
+
+## "outside" thins out by itself and waits, for longer than anybody will, until music_go(). So there is
+## nothing to do here; it is kept because the story says it.
+func music_hold(_on: bool) -> void:
+	pass
+
+
+## You have turned round and seen it: what was playing goes within a second, and the end begins here.
+func music_go() -> void:
+	if _music_now == "" or _music_gone or not MUSIC[_music_now].has("go"):
+		return
+	_music_gone = true
+	for deck in _decks:
+		_deck_out(deck, MUSIC_GO)
+		for i in deck.files.size():        # what has not come in yet does not any more
+			if deck.all[i].playing and deck.all[i].get_playback_position() < MUSIC_LATE.get(deck.files[i], 0.0):
+				deck.all[i].stop()
+	_music_layers_to.fill(1.0)
+	_music_layers.fill(1.0)
+	_begin([MUSIC[_music_now]["go"]], 0.0, 0.0)
+
+
+## 0: dead, in this frame, and every note that the lights have played with it.
+func music_stop(seconds: float = 0.0) -> void:
+	if _decks.is_empty():
+		return
+	if seconds <= 0.0:
+		_forget_music()
+		if _piano_mode != "" or _piano_glass_left > 0.0:
+			for p in _light_voices:
+				p.stop()
+		return
+	for deck in _decks:
+		_deck_out(deck, seconds)
+	_music_now = ""
+
+
+## The moment that is on, or "". One that ends by itself is on until it has rung out; one whose file is
+## missing is on, in silence, until it is stopped.
+func music_now() -> String:
+	return _music_now
+
+
+## Seconds into the file that is playing, or -1. One that goes round begins again at 0 every time.
+func music_at() -> float:
+	if _music_now == "" or _music_deck == null:
+		return -1.0
+	for i in _music_deck.files.size():
+		var p := _music_deck.all[i]
+		if not p.playing:
+			continue
+		var at := maxf(p.get_playback_position() - MUSIC_LATE.get(_music_deck.files[i], 0.0), 0.0)
+		var wav: AudioStreamWAV = p.stream
+		return at if wav.loop_mode == AudioStreamWAV.LOOP_DISABLED else fmod(at, float(wav.loop_end - wav.loop_begin) / wav.mix_rate)
+	return -1.0
+
+
+## Lights that play the piano. "opening": the tune of the first minute, one note at a time, in the order
+## somebody would find it in; ping() is the first note of it. "first_word", "outside": notes that go with
+## that music, wherever it is. "": off, and whatever still rings, rings out.
+## Call blip("light") for every new light, as always. Not every light gets a note, and nobody who stands
+## still gets any.
+func light_piano(mode: String) -> void:
+	if mode == _piano_mode:
+		return
+	if mode != "" and mode not in ["opening", "first_word", "outside"]:
+		push_warning("sfx.light_piano: nothing called '%s'" % mode)
+		return
+	if mode != "":
+		_need()
+	_piano_mode = mode
+	_piano_at = 0
+	_piano_phrase = 0
+	_piano_gap = 0.0
+	_piano_age = 99.0
+	_piano_idle = 0.0
+	_piano_last = 4
+	_piano_view = _view()
 
 
 ## The lab stops feeling ordinary, over about five seconds, and nothing in it says so: the typing
@@ -1273,6 +1756,8 @@ func glitch_burst(seconds: float = 1.0) -> void:
 ## Everything off, or back.
 func silence(on: bool, seconds: float = 1.5) -> void:
 	_silenced = on
+	if _hushed and not on:
+		_room_back(seconds)
 	if _ending > 0.0:
 		if on:
 			return                    # it is on its way, and there is one thing left to hear first
@@ -1473,6 +1958,9 @@ func _light() -> void:
 	if _lights_this_frame >= LIGHTS_PER_FRAME:
 		return
 	_lights_this_frame += 1
+	if _piano_mode != "":
+		_light_and_piano()
+		return
 	var note := randi_range(0, LIGHT_NOTES.size() - 2)
 	if note >= _last_note and _last_note >= 0:
 		note += 1
@@ -1579,7 +2067,7 @@ func _stop_everything() -> void:
 func _run_self(delta: float) -> void:
 	if _self.is_empty() or _self_to <= 0.0 and _self_now <= 0.0 and _self_only <= 0.0:
 		return
-	if _silenced:
+	if _silenced or _hushed:
 		_stop_self()
 		return
 	_self_now = move_toward(_self_now, _self_to, delta / (SELF_HOLD if _self_to < _self_now else SELF_BREATHE))
@@ -1613,6 +2101,512 @@ func _stop_self() -> void:
 	if _self_only > 0.0:
 		_self_only = 0.0
 		_set_bed()
+
+
+## What _level says, on the buses.
+func _open_buses() -> void:
+	_settling = false
+	_bed_settling = false
+	_set_bus_level(BUS_MAIN, _level["main"])
+	_set_bus_level(BUS_GAME, _level["game"])
+	_set_bus_level(BUS_CAM, _level["cam"] * _level["seen"])
+	_set_bed()
+
+
+## The room, out in this frame. Its players stop, which cannot click; the bus follows when it is empty.
+func _room_gone() -> void:
+	if _tweens.has("drop"):
+		_tweens["drop"].kill()
+		_tweens.erase("drop")
+	_run_layers(_room + _open + _tense, false)
+	if _night_warm:
+		_run_layers([_night_warm], false)
+	for p in _in_tune:
+		p.get_meta("tuned").stop()
+	_room_off = true
+	_room_due = -1.0
+	_level["drop"] = 0.0
+	_bed_settling = true
+	_settling_since = Time.get_ticks_msec()
+
+
+## The room again after that, or after a cut(): from nothing, over `seconds`.
+func _room_back(seconds: float) -> void:
+	if _settling or _bed_settling:
+		_room_due = maxf(seconds, 0.0)         # the last of the old one is still on its way out
+		return
+	_room_due = -1.0
+	_room_off = false
+	_hushed = false
+	_dropped = false
+	_apply(0.0, "drop")
+	if _started:
+		_run_layers(_room + _open + _tense, true)
+	_apply(_level["room"], "room")
+	_apply(_level["tension"], "tension")
+	_fade("drop", 1.0, seconds)
+
+
+## The camera and all its pictures, gone, without a sound and without touching a bus.
+func _forget_camera() -> void:
+	_cam_on = false
+	_cam_hit = false
+	_cam_build = false
+	_cam_build_time = 0.0
+	_cam_quiet = 0.0
+	_hall = ""
+	_desk_text = ""
+	_leaving.clear()
+	_set_job(false)
+
+
+## Everything of the second half that would otherwise go on by itself.
+func _forget_second_half() -> void:
+	# (the wall itself stays where it is, without its air. It may be shut after this, and that is heard)
+	_far_to = _far_now
+	_far_stale = true
+	_far_speed = 0.0
+	_far_heard = 0.0
+	_far_under = 1.0
+	_tall_to = -1.0
+	_tall_at = -1.0
+	_tall_moving = false
+	_tall_heard = 0.0
+	_creep_age = 9.0
+	_creep_heard = 0.0
+	_sheet_on = false
+	_sheet_heard = 0.0
+
+
+func _stop_rolling() -> void:
+	for p in _shots_now():
+		if not p.playing:
+			continue
+		for key: String in ["catch_roll", "catch_exact", "catch_back", "catch_slow"]:
+			if p.stream != null and p.stream in [streams.get(key), streams.get(key + "_m")]:
+				p.stop()
+
+
+## Where next door is, as a yaw.
+func _next_at() -> float:
+	if is_finite(_from):
+		return _from
+	return _side_of(_tall_from_you()) if _tall_heard > 0.0 and _tall_at > -0.95 else NEXT_DOOR
+
+
+func _their_note_at(bearing: float) -> void:
+	_give_way(1.3)
+	if _exact:
+		_shot_at("note_flat", bearing)
+	else:
+		_shot_at("its_note" if _who == 6 else "seven_note", bearing)
+
+
+func _run_far_wall(delta: float) -> void:
+	if _far_slide.is_empty() or _far_stale or _far_to <= 0.0 and _far_now <= 0.0 and _far_heard <= 0.0 and not _far_air[0].playing:
+		return
+	var moving := _far_to != _far_now and _far_speed > 0.0
+	if moving:
+		_far_now = move_toward(_far_now, _far_to, _far_speed * delta)
+		if _far_now == _far_to:
+			_shot("far_stop", clampf(0.3 + _far_speed, 0.0, 1.0))       # the weight of it, arriving
+	# it takes hold quickly, and lets go at once
+	_far_heard = move_toward(_far_heard, 1.0 if moving else 0.0, delta / (0.22 if moving else 0.07))
+	_far_under = move_toward(_far_under, SINK_WALL if _sunk() else 1.0, delta / 0.45)
+	var loud := _far_heard * _far_under * clampf(0.35 + 1.3 * _far_speed, 0.0, 1.0)
+	_pair(_far_slide[0], _far_slide[1], _far_slide[0].get_meta("gain") * loud, UP_THE_HALL)
+	for p in _far_slide:
+		p.pitch_scale = lerpf(0.86, 1.08, clampf(_far_speed * 1.5, 0.0, 1.0))
+	_far_body.volume_linear = _far_body.get_meta("gain") * loud
+	_run_layers([_far_body], loud > 0.0)
+	_pair(_far_air[0], _far_air[1], _far_air[0].get_meta("gain") * pow(_far_now, 0.7), UP_THE_HALL)
+
+
+## From you to it, in metres, as (x, z).
+func _tall_from_you() -> Vector2:
+	return TALL_WALL * -_tall_at if _tall_at < 0.0 else TALL_EDGE * _tall_at
+
+
+func _run_tall(delta: float) -> void:
+	if _tall.is_empty():
+		return
+	var there := _tall_to < 2.0 and (_tall_to > -1.0 or _tall_moving)
+	if not there and _tall_heard <= 0.0:
+		return
+	_tall_time += delta
+	_tall_heard = move_toward(_tall_heard, 1.0 if there else 0.0, delta / 0.5)
+	_tall_walk = move_toward(_tall_walk, 1.0 if _tall_moving else 0.0, delta / 0.45)
+	_tall_at = lerpf(_tall_at, _tall_to, 1.0 - exp(-delta * 9.0))
+	var from_you := _tall_from_you()
+	var loud := _tall_heard / (1.0 + pow(from_you.length() / 6.0, 1.3)) * (1.0 - smoothstep(1.0, 2.0, _tall_at))
+	# it never stands quite still: a slow lean from one foot to the other
+	var step := 0.5 + 0.5 * sin(_tall_time * TAU * lerpf(0.31, 0.9, _tall_walk))
+	var hum := loud * lerpf(TALL_STILL, 1.0, _tall_walk) * lerpf(1.0, lerpf(0.75, 0.5, _tall_walk), step)
+	var side := _side_of(from_you)
+	_pair(_tall[0], _tall[1], _tall[0].get_meta("gain") * hum, side)
+	_pair(_tall[2], _tall[3], _tall[2].get_meta("gain") * loud * lerpf(0.12, 1.0, _tall_walk) * lerpf(0.45, 1.0, step), side)
+
+
+func _run_creep(delta: float) -> void:
+	if _creep.is_empty() or _creep_age >= 0.25 and _creep_heard <= 0.0:
+		return
+	_creep_age += delta
+	var there := _creep_age < 0.25
+	var metres := lerpf(CREEP_FROM, CREEP_TO, _creep_near)
+	var moved := absf(_creep_near - _creep_was) * (CREEP_FROM - CREEP_TO)
+	_creep_was = _creep_near
+	_creep_speed = lerpf(_creep_speed, minf(moved / maxf(delta, 0.001), 6.0), 1.0 - exp(-delta / 0.1))
+	var want := lerpf(0.16, 1.0, pow(_creep_near, 1.6)) if there else 0.0
+	_creep_heard = move_toward(_creep_heard, want, delta / 0.15)
+	var side := _side_of(Vector2(0.0, -metres))
+	_pair(_creep[0], _creep[1], _creep[0].get_meta("gain") * _creep_heard, side)
+	_pair(_creep[2], _creep[3], _creep[2].get_meta("gain") * _creep_heard * minf(_creep_speed / 1.2, 1.0), side)
+	_set_bed()
+	_creep_walked += moved
+	if there and _creep_walked >= CREEP_STEP:
+		_creep_walked = fmod(_creep_walked, CREEP_STEP)
+		_shot_at("search_tap", side, lerpf(0.12, 0.6, _creep_near) * randf_range(0.85, 1.0), 1.5 * randf_range(0.98, 1.02))
+
+
+func _run_sheet(delta: float) -> void:
+	if _sheet.is_empty() or not _sheet_on and _sheet_heard <= 0.0:
+		return
+	_sheet_heard = move_toward(_sheet_heard, 1.0 if _sheet_on else 0.0, delta / 0.8)
+	var loud := _sheet_heard / (1.0 + pow(_sheet_from.length() / 3.5, 1.1))
+	_pair(_sheet[0], _sheet[1], _sheet[0].get_meta("gain") * loud, _side_of(_sheet_from))
+
+
+# ---- music, inside
+
+## One file, being played. _run_music() moves level to where it should be, and stops it at nothing.
+class Deck:
+	var p: AudioStreamPlayer           # the first layer, by which the others go
+	var all: Array[AudioStreamPlayer] = []
+	var level := 0.0
+	var to := 0.0
+	var speed := AT_ONCE       # of all there is, in a second
+	var gain := 1.0
+	var layers: Array[float] = [1.0, 0.0, 0.0, 0.0, 0.0]      # as they were last, if it is on its way out
+	var files: Array = []
+	var age := 0.0
+
+	func is_on() -> bool:
+		return all.any(func(player: AudioStreamPlayer) -> bool: return player.playing)
+
+
+func _new_deck(pool: Array[Deck], layers: int = 1) -> void:
+	var deck := Deck.new()
+	for i in layers:
+		var p := _player(BUS_MUSIC)
+		# in a browser a player is a sample unless it is told otherwise: played by the browser and not by
+		# our own mixer, so with no saying when exactly, and no position to go by
+		p.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
+		deck.all.append(p)
+	deck.p = deck.all[0]
+	pool.append(deck)
+
+
+func _stop_deck(deck: Deck) -> void:
+	deck.level = 0.0
+	deck.to = 0.0
+	for p in deck.all:
+		p.stop()
+
+
+## Layers are players of their own, because only a player's loudness changes without steps. They are one
+## sound all the same: whatever starts, pauses or stops them does it between two mixes, to all of them.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED or what == NOTIFICATION_UNPAUSED:
+		AudioServer.lock()
+		for deck in _decks:
+			for p in deck.all:
+				p.stream_paused = what == NOTIFICATION_PAUSED
+		AudioServer.unlock()
+
+
+func _deck_out(deck: Deck, seconds: float) -> void:
+	deck.to = 0.0
+	deck.speed = AT_ONCE if seconds <= 0.0 else 1.0 / seconds
+	if seconds <= 0.0:
+		_stop_deck(deck)
+
+
+## from: seconds into the first of them. Each of the others is as far into its own silence.
+func _play_deck(deck: Deck, files: Array, gain: float, from: float, seconds: float) -> void:
+	deck.files = files
+	deck.gain = gain
+	deck.age = 0.0
+	deck.to = 1.0
+	deck.speed = AT_ONCE if seconds <= 0.0 else 1.0 / seconds
+	deck.level = 1.0 if seconds <= 0.0 else 0.0
+	from += MUSIC_LATE.get(files[0], 0.0)
+	for i in deck.all.size():
+		deck.all[i].stream = _music_wav(files[i]) if i < files.size() else null
+	_mix_deck(deck)
+	AudioServer.lock()
+	for p in deck.all:
+		if p.stream:
+			p.play(from)
+	AudioServer.unlock()
+
+
+func _mix_deck(deck: Deck) -> void:
+	# (level is squared: a fade that is even to the ear)
+	var loud := deck.level * deck.level * deck.gain
+	if deck not in _decks:
+		deck.p.volume_linear = loud * (_music_way * _music_way if _music_now == "outside" else 1.0)
+		return
+	loud *= _music_way * _music_way
+	for i in deck.files.size():
+		if deck == _music_deck:
+			deck.layers[i] = _music_layers[i]
+			if i + 1 == MUSIC.get(_music_now, {}).get("far", 0):
+				deck.layers[i] *= db_to_linear(MUSIC_FAR_DB * _music_far)
+		deck.all[i].volume_linear = loud * deck.layers[i]
+
+
+## A file out of audio/, or null: the game goes on without it. One that loops goes round as a whole, a few
+## samples in from either end, because the engine reads on past the place where a loop closes.
+func _music_wav(file: String) -> AudioStreamWAV:
+	if not _music_files.has(file):
+		var path := MUSIC_AT + file + ".wav"
+		var wav: AudioStreamWAV = load(path) as AudioStreamWAV if ResourceLoader.exists(path) else null
+		if wav == null:
+			push_warning("sfx: no %s. It will be silent." % path)
+		elif file in MUSIC_ROUND:
+			wav.loop_begin = roundi(MUSIC_LATE.get(file, 0.0) * wav.mix_rate) + MUSIC_WRAP / 2
+			wav.loop_end = roundi(wav.get_length() * wav.mix_rate) - MUSIC_WRAP / 2
+			wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		_music_files[file] = wav
+	return _music_files[file]
+
+
+func _begin(files: Array, from: float, seconds: float) -> void:
+	var deck := _decks[0]
+	for other in _decks:
+		if not other.is_on():
+			deck = other
+			break
+		if other.level < deck.level:
+			deck = other
+	_music_deck = deck
+	_play_deck(deck, files, MUSIC_LEVEL, from, seconds)
+
+
+func _run_music(delta: float) -> void:
+	if _decks.is_empty():
+		return
+	var moment: Dictionary = MUSIC.get(_music_now, {})
+	var least := sqrt(moment.get("way", MUSIC_WAY))
+	var sinks: Array = moment.get("sink", [])
+	for at: float in sinks:
+		if _music_age < at and _music_age + delta >= at and not _music_gone:
+			_give_way(SINK_IN + SINK_WAIT)
+			if _music_now == "outside":
+				_wide_quiet = maxf(_wide_quiet, SINK_IN + SINK_WAIT)
+	_music_age += delta
+	var way := least if _music_way_left > 0.0 else 1.0
+	_music_way_left -= delta
+	var down := 0.08 if sinks.is_empty() else SINK_IN
+	_music_way = move_toward(_music_way, way, delta * (1.0 - least) / (down if way < 1.0 else 1.2 if sinks.is_empty() else SINK_BACK))
+	for i in MUSIC_LAYERS:
+		_music_layers[i] = move_toward(_music_layers[i], _music_layers_to[i], delta * _music_layers_speed[i])
+	_music_far = lerpf(_music_far, _music_far_to, 1.0 - exp(-delta / 0.35))
+	var heard := false
+	for deck in _decks + _piano:
+		if not deck.is_on():
+			continue
+		deck.age += delta
+		deck.level = move_toward(deck.level, deck.to, delta * deck.speed)
+		_mix_deck(deck)
+		if deck.level <= 0.0 and deck.to <= 0.0:
+			_stop_deck(deck)
+		elif deck.to > 0.0 and deck in _decks:
+			heard = true
+	if _music_now != "" and _music_deck and _music_deck.files.any(func(file: String) -> bool: return _music_wav(file) != null) \
+			and not _music_deck.is_on() and (_music_gone or not MUSIC[_music_now].has("go")):
+		_music_now = ""                         # it has rung out
+		_music_deck = null
+	_run_piano(delta)
+	_run_tune(heard, delta)
+
+
+## One small thing on top of the music, once.
+func _music_shot(file: String) -> void:
+	_need()
+	if _music_wav(file):
+		_play_deck(_next_piano_deck(_piano.size()), [file], MUSIC_LEVEL, 0.0, 0.0)
+
+
+func _forget_music() -> void:
+	AudioServer.lock()
+	for deck in _decks + _piano:
+		_stop_deck(deck)
+	AudioServer.unlock()
+	_piano_due = -1.0
+	_music_now = ""
+	_music_deck = null
+	_music_way = 1.0
+	_music_way_left = 0.0
+
+
+## One of the endings, and next door's note is there, or as good as there.
+func _sunk() -> bool:
+	return _music_way_left > 0.0 and MUSIC.get(_music_now, {}).has("sink")
+
+
+## Next door is about to say something: the music steps back for as long as that takes.
+func _give_way(seconds: float) -> void:
+	_music_way_left = maxf(_music_way_left, seconds)
+
+
+# ---- the room, in tune
+
+## The room hums an F and a C, and there is neither in the music. While there is music, each part of the
+## room that has a note in it is quietly exchanged for the same part a sixth lower: A and E. Not a slide:
+## one goes as the other comes. Without music nothing here does anything.
+func _tune(p: AudioStreamPlayer) -> void:
+	var other: AudioStreamPlayer = p.get_meta("tuned")
+	var loud: float = p.get_meta("gain") * p.get_meta("value", 0.0)
+	p.volume_linear = loud * cos(_tuned * PI / 2.0)
+	other.volume_linear = loud * sin(_tuned * PI / 2.0)
+	other.pitch_scale = p.pitch_scale * TUNED
+	_run_layers([other], p.playing and _tuned > 0.0)
+
+
+func _run_tune(heard: bool, delta: float) -> void:
+	if not heard and _tuned <= 0.0:
+		return
+	_tuned = move_toward(_tuned, 1.0 if heard else 0.0, delta / TUNE_IN)
+	for p in _in_tune:
+		_tune(p)
+
+
+# ---- lights that play the piano
+
+## The lights of the opening and of the endings: glass as always, only softer, and now and then a piano.
+func _light_and_piano() -> void:
+	var looked := _looked_round()
+	var note := _piano_note() if looked else ""
+	if looked:
+		_piano_idle = 0.0
+	# the glass has the same note, an octave up; without one, E, which goes with everything
+	var glass: float = PIANO_KEYS[note] * 2.0 if note != "" else PIANO_KEYS["E6"] * [1.0, 2.0].pick_random()
+	var i := _free_voice(_light_voices, _next_light)
+	_next_light = (i + 1) % LIGHT_VOICES
+	_piano_glass_left = 3.0
+	_play(_light_voices[i], "light" if _level["wide"] <= 0.0 else "light_wide",
+			(PIANO_GLASS if note != "" else PIANO_GLASS * 0.8) * (SINK_GLASS if _sunk() else 1.0) * randf_range(0.7, 1.0), glass / LIGHT_BASE)
+	if note != "":
+		_play_piano(note)
+
+
+## Lights come now and then even to somebody who does not move. Those are only glass.
+func _looked_round() -> bool:
+	var view: Variant = _view()
+	if view == null:
+		return true
+	var before: Variant = _piano_view
+	if before != null and before.basis.get_rotation_quaternion().angle_to(view.basis.get_rotation_quaternion()) < 0.02 and before.origin.distance_to(view.origin) < 0.1:
+		return false
+	_piano_view = view
+	return true
+
+
+func _view() -> Variant:
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	return camera.global_transform if camera else null
+
+
+## The note this light gets, or "".
+func _piano_note() -> String:
+	if _piano_age < _piano_gap or _sunk():
+		return ""
+	return _piano_of_tune() if _piano_mode == "opening" else _piano_of_music()
+
+
+## The next note of the tune, whoever finds it, and how long it is until there can be another.
+func _piano_of_tune() -> String:
+	var tune := PIANO_TRYING + PIANO_ROUND
+	if _piano_idle > PIANO_FORGET:
+		_piano_at = _piano_phrase
+	var note: String = tune[_piano_at]
+	_piano_gap = PIANO_GAP
+	_piano_at += 1
+	if tune[_piano_at] == "|":
+		_piano_gap = PIANO_BREATH
+		_piano_at += 1
+		if _piano_at >= tune.size():
+			_piano_at = PIANO_TRYING.size()
+		_piano_phrase = _piano_at
+	elif tune[_piano_at] == ".":
+		_piano_gap = PIANO_LEFT_OUT
+		_piano_at += 1
+	return note
+
+
+## A note that is in the music at this moment, not far from the last one.
+func _piano_of_music() -> String:
+	if _music_deck == null or not _music_deck.is_on() or _music_now != _piano_mode:
+		return ""
+	# (seconds since the moment began. The layer that comes later has the same clock: it began with it)
+	var at := 0.0
+	for p in _music_deck.all:
+		if p.playing:
+			at = maxf(at, p.get_playback_position())
+	for row: Array in PIANO_WHEN.get(_music_deck.files[0], []):
+		if at >= row[0]:
+			continue
+		var near: Array[int] = []
+		for i in PIANO_KEYS.size():
+			if i != _piano_last and row[1].contains(PIANO_KEYS.keys()[i][0]):
+				near.append(i)
+		if near.is_empty():
+			return ""
+		near.sort_custom(func(a: int, b: int) -> bool: return absi(a - _piano_last) < absi(b - _piano_last))
+		_piano_last = near[randi_range(0, mini(1, near.size() - 1))]
+		_piano_gap = row[2]
+		return PIANO_KEYS.keys()[_piano_last]
+	return ""
+
+
+func _play_piano(note: String) -> void:
+	if note == "" or _piano.is_empty():
+		return
+	_piano_age = 0.0
+	_piano_due = randf_range(0.0, PIANO_LATE)       # nobody finds two notes at the same distance
+	_piano_due_note = note
+
+
+func _run_piano(delta: float) -> void:
+	_piano_age += delta
+	_piano_glass_left -= delta
+	_piano_idle += delta
+	if _piano_due < 0.0:
+		return
+	_piano_due -= delta
+	if _piano_due >= 0.0:
+		return
+	_piano_due = -1.0
+	if _music_wav("you_" + _piano_due_note) == null:
+		return
+	var deck := _next_piano_deck(PIANO_RINGING)
+	_play_deck(deck, ["you_" + _piano_due_note], MUSIC_LEVEL * db_to_linear(randf_range(-2.0, 2.0) + (0.0 if _piano_mode in ["opening", ""] else PIANO_SOFT)), 0.0, 0.0)
+
+
+## A free one. most: how many may go on ringing with it; the oldest of more than that goes, quickly.
+func _next_piano_deck(most: int) -> Deck:
+	var free: Deck = null
+	var ringing: Array[Deck] = []
+	for deck in _piano:
+		if not deck.p.playing:
+			free = deck
+		elif deck.to > 0.0:
+			ringing.append(deck)
+	ringing.sort_custom(func(a: Deck, b: Deck) -> bool: return a.age > b.age)
+	while ringing.size() >= most:
+		_deck_out(ringing.pop_front(), 0.2)
+	return free if free else _piano[0]
 
 
 func _run_hole(delta: float) -> void:
@@ -2525,7 +3519,7 @@ func _cam_shot(key: String, volume: float, pitch: float) -> void:
 
 func _run_motion(delta: float) -> void:
 	_motion_age += delta
-	var target := _motion_target if _motion_age < 0.25 else 0.0
+	var target := _motion_target if _motion_age < 0.25 and (not _hushed or _level["wide"] > 0.0) else 0.0
 	_motion_now = lerpf(_motion_now, target, 1.0 - exp(-delta * 5.0))
 	if _motion_now > 0.002:
 		_motion.volume_linear = _motion_now * _motion.get_meta("gain")
@@ -2613,6 +3607,15 @@ func _apply(value: float, key: String) -> void:
 				# it sinks on the way out; on the way back it is simply right again
 				_room[i].pitch_scale = _room[i].get_meta("pitch") * (lerpf(0.72, 1.0, value) if _dropped else 1.0)
 			_set_bed()
+		"press":
+			if not _press.is_empty():
+				# what it always is, only more of it; and past half way it stops being kind
+				_set_level([_press[0]], pow(value, 0.7))
+				_set_level([_press[1]], smoothstep(0.35, 1.0, value))
+				_press[0].pitch_scale = lerpf(0.94, 1.0, value)
+				_press[1].pitch_scale = lerpf(0.94, 1.0, value)
+				_run_layers(_press, value > 0.0)
+			_set_bed()
 		"wide":
 			if not _wide.is_empty():
 				_set_level(_wide, value * _wide_room)
@@ -2627,11 +3630,13 @@ func _apply(value: float, key: String) -> void:
 
 
 func _set_bed() -> void:
+	if _bed_settling:
+		return
 	if _dread_stop > 0.0:
 		_set_bus_level(BUS_BED, 0.0)
 		return
 	var over_there := maxf(_gaze_wall, _level["wall"]) * WALL_DUCK + _send_heard * 0.3
-	_set_bus_level(BUS_BED, _level["bed"] * _hole_room() * (1.0 - 0.92 * _self_only) * _level["drop"] * _gaze_room * _stun * _reach_room * (1.0 - SEARCH_DUCK * _search_there) * (1.0 - over_there) * (1.0 - DREAD_THIN * _level["dread"]) * (1.0 - _dread_dip) * (1.0 - WATCH_DUCK * pow(_level["watch"], 0.6)))
+	_set_bus_level(BUS_BED, _level["bed"] * _hole_room() * (1.0 - 0.92 * _self_only) * _level["drop"] * _gaze_room * _stun * _reach_room * (1.0 - SEARCH_DUCK * _search_there) * (1.0 - PRESS_DUCK * _level["press"]) * (1.0 - SEARCH_DUCK * minf(_creep_heard * 3.0, 1.0)) * (1.0 - over_there) * (1.0 - DREAD_THIN * _level["dread"]) * (1.0 - _dread_dip) * (1.0 - WATCH_DUCK * pow(_level["watch"], 0.6)))
 
 
 func _run_layers(players: Array[AudioStreamPlayer], on: bool) -> void:
@@ -2645,9 +3650,14 @@ func _run_layers(players: Array[AudioStreamPlayer], on: bool) -> void:
 func _set_level(players: Array[AudioStreamPlayer], value: float) -> void:
 	for p in players:
 		p.volume_linear = p.get_meta("gain") * value
+		if p.has_meta("tuned"):
+			p.set_meta("value", value)
+			_tune(p)
 
 
 func _set_bus_level(bus_name: StringName, value: float) -> void:
+	if _settling:
+		return               # _open_buses() will do it
 	var bus := AudioServer.get_bus_index(bus_name)
 	if bus >= 0:
 		AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(value, 0.00001)))
@@ -2664,6 +3674,7 @@ func _build_buses() -> void:
 	_bus(BUS_GAME, BUS_MAIN)
 	_bus(BUS_BED, BUS_GAME)
 	_bus(BUS_CAM, BUS_MAIN)
+	_bus(BUS_MUSIC, BUS_MAIN)
 
 
 func _bus(bus_name: StringName, send: StringName) -> int:
@@ -3103,7 +4114,9 @@ func _build_shots() -> void:
 		_build_search_loops, _build_search, _build_search_wall, _build_outside, _build_red, _build_red_send,
 		_build_desks_far, _build_desks_near, _build_desks, _build_let_go_one, _build_let_go_two, _build_let_go,
 		_build_review, _build_said, _build_seven, _build_far_lights, _build_wide_one, _build_wide_two, _build_wide_light,
-		_build_afar, _build_last, _build_small, _build_self_pulse]
+		_build_afar, _build_last, _build_small, _build_self_pulse,
+		_build_notes, _build_note_wide_one, _build_note_wide_two, _build_note_wide, _build_rolls, _build_slow_roll, _build_far_wall, _build_tall, _build_press, _build_sheet, _build_told,
+		_build_music]
 
 	var bands := [450.0, 800.0, 1400.0, 2300.0, 3600.0, 5200.0]
 	var lengths := [0.13, 0.06, 0.1, 0.05, 0.08, 0.11]
@@ -3911,6 +4924,220 @@ func _build_last() -> void:
 	b = _noise(b, rng, 380.0, 0.5, 0.9, 0.03)
 	b = _noise(b, rng, 2200.0, 0.012, 0.5, 0.2)
 	_store("lab_door", 0.2, _far_mic(b))
+
+
+# ---- the second half (docs/PART15_BUILD.md, b.5)
+
+## Next door's one note again. Whatever is done to it, it is the same note in the same voice.
+func _build_notes() -> void:
+	_rate = HALF_RATE
+	# said to nobody, with their light on it: it still starts under the note and finds its way up
+	var b := _hum(_blank(1.35), ITS_NOTE, 1.3, 1.0, 0.02, 0.06, 0.05)
+	_store("note_small", 0.085, _muffled(b, 1700.0))
+	_from_one_side("note_small", true)
+	# the same mouth, and nobody using it. No breath, no way up to the note, no waver, no end: it is
+	# there, and then it is not
+	_store("note_flat", 0.15, _switched(ITS_NOTE, 0.9))
+	_from_one_side("note_flat", true)
+	_store("flat_say", 0.115, _switched(ITS_NOTE, 0.115))
+	_from_one_side("flat_say", true)
+
+	# a long way off. The note first, and only then the distance
+	b = _hum(_blank(2.4), ITS_NOTE, 1.25, 1.0, 0.03, 0.07, 0.05)
+	_store("note_far", 0.22, _far_off(b))
+	_from_one_side("note_far", true)
+
+	b = _noise(_blank(0.04), _dice(450), 2000.0, 0.006, 1.0)
+	b = _tone(b, 520.0, 0.03, 0.8, 0.0, 0.001)
+	_store("gap", 0.11, b)
+
+
+## Its note at one height from the first moment to the last.
+func _switched(freq: float, seconds: float) -> PackedFloat32Array:
+	var b := _blank(seconds + 0.01)
+	var count := int(seconds * _rate)
+	var edge := int(0.004 * _rate)        # enough not to click
+	var step := TAU * freq / _rate
+	for i in count:
+		var there := minf(minf(i, count - i) / float(edge), 1.0)
+		b[i] = (sin(i * step) + 0.22 * sin(i * step * 2.0) + 0.07 * sin(i * step * 3.0)) * there
+	return b
+
+
+## Its note with everything open. Each part of the sound goes in its turn, the highest first, until there
+## is only the thinnest one, and then not that. One side at a time: it is a lot of adding up.
+func _build_note_wide_one() -> void:
+	_note_wide_sides = [_wide_side(0.0016, -0.0019, 0.0)]
+
+
+func _build_note_wide_two() -> void:
+	_note_wide_sides.append(_wide_side(-0.0016, 0.0019, 0.5))
+
+
+func _build_note_wide() -> void:
+	_rate = SLOW_RATE
+	_store_louder_left("note_wide", 0.36, _note_wide_sides[0], _note_wide_sides[1])
+	_note_wide_sides.clear()
+
+
+func _wide_side(astray: float, twin_astray: float, turned: float) -> PackedFloat32Array:
+	_rate = SLOW_RATE
+	var b := _blank(5.1)
+	# how far the note has got, in cycles: it starts under the note, as it always does, and it is a voice
+	var way := PackedFloat32Array()
+	way.resize(b.size())
+	var cycles := 0.0
+	for i in way.size():
+		var t := float(i) / _rate
+		cycles += ITS_NOTE / _rate * (1.0 - 0.05 * exp(-t * 13.0) * cos(t * 27.0) + 0.0035 * minf(t, 1.0) * sin(t * 30.0))
+		way[i] = cycles
+	for part: Array in [[0.5, 0.35, 2.4], [1.0, 1.0, 4.9], [2.0, 0.62, 4.4], [3.0, 0.4, 3.8], [4.0, 0.24, 3.3], [5.0, 0.15, 2.8], [6.0, 0.1, 2.2], [7.0, 0.06, 1.7]]:
+		var narrow := 0.35 if part[0] == 1.0 else 1.0
+		var one: float = TAU * part[0] * (1.0 + astray * narrow)
+		var other: float = TAU * part[0] * (1.0 + twin_astray * narrow)
+		var phase: float = part[0] * 1.7 + turned
+		var goes := int(maxf(part[2] - 1.9, 0.25) * _rate)
+		var gone := int(part[2] * _rate)
+		var rise := int(0.05 * _rate)
+		for i in gone:
+			var loud: float = part[1]
+			if i < rise:
+				loud *= float(i) / rise
+			elif i > goes:
+				loud *= 1.0 - smoothstep(goes, gone, i)
+			b[i] += loud * (0.62 * sin(phase + one * way[i]) + 0.38 * sin(phase + 0.9 + other * way[i]))
+	return b
+
+
+## What it throws when it is not itself: bumps all alike, at one speed, and it is simply there. And the
+## first throw after that, which begins the same way, and then goes too far.
+func _build_rolls() -> void:
+	_rate = HALF_RATE
+	var left := _blank(3.2)
+	var right := _blank(3.2)
+	_rolled_exact(left, right, 0.0, 3.15, 2.1)
+	_store_two("catch_exact", 0.14, left, right)
+	var b := _tone(_blank(0.09), 293.7, 0.05, 1.0, 0.0, 0.001)
+	b = _tone(b, 1174.7, 0.02, 0.4, 0.0, 0.001)
+	b = _noise(b, _dice(451), 1500.0, 0.008, 0.8)
+	_store("catch_stop", 0.19, b)
+	# world.catch_roll(at, 5.0, "back"), and the music of it: too far and as good as still at 1.9, off again
+	# at 3.2, there at 4.9
+	left = _blank(5.1)
+	right = _blank(5.1)
+	_rolled_exact(left, right, 0.0, 1.95, 1.6)
+	_rolled(left, right, _dice(452), 3.2, 1.65, 0.062, 0.085, 1.0, 0.85, 0.85)
+	_store_two("catch_back", 0.16, left, right)
+
+
+func _rolled_exact(left: PackedFloat32Array, right: PackedFloat32Array, at: float, dur: float, here: float) -> void:
+	var bump := _tone(_blank(0.05), ITS_NOTE, 0.045, 1.0, 0.0, 0.002, ITS_NOTE * 0.8)
+	bump = _noise(bump, _dice(453), 1700.0, 0.012, 0.7)
+	for n in int(dur / 0.075):
+		var first := int((at + n * 0.075) * _rate)
+		var side := lerpf(0.25, 1.0, minf(n * 0.075 / here, 1.0))
+		for i in mini(bump.size(), left.size() - first):
+			left[first + i] += bump[i]
+			right[first + i] += bump[i] * side
+
+
+## The last evening: the usual throw, taking three seconds over it.
+func _build_slow_roll() -> void:
+	_rate = HALF_RATE
+	var rng := _dice(454)
+	var left := _blank(3.1)
+	var right := _blank(3.1)
+	_rolled(left, right, rng, 0.0, 1.94, 0.045, 0.144, 0.25, 1.0, 1.0)
+	_rolled(left, right, rng, 2.22, 0.63, 0.062, 0.09, 1.0, 0.85, 0.75)
+	_store_two("catch_slow", 0.16, left, right)
+
+
+## A wall that has not been moved in a long time. Stone on a rail: a low grind that catches as it goes,
+## and under it the weight. (A and E: there may be music.)
+func _build_far_wall() -> void:
+	_noise_loop("far_slide", 230.0, 620.0, 2.9, 31)
+	_from_one_side("far_slide", true)
+	var slide := _layer(BUS_GAME, "far_slide", FAR_SLIDE)
+	_far_slide = [slide, _twin(slide, "far_slide")]
+	_loop("far_body", 0.5, 1, {110: 0.9, 165: 0.6, 220: 1.0, 223: 0.5, 331: 0.6, 441: 0.35, 444: 0.25, 661: 0.15}, SLOW_RATE, 0.25)
+	_far_body = _layer(BUS_GAME, "far_body", FAR_SLIDE * 0.75)
+	# (the air of the hall itself, much lower, from one end only)
+	streams["far_air"] = streams["air"].duplicate()
+	gains["far_air"] = gains["air"]
+	_from_one_side("far_air", true)
+	var air := _layer(BUS_GAME, "far_air", FAR_AIR, 0.42, 0.6)
+	_far_air = [air, _twin(air, "far_air")]
+	_far_air[1].pitch_scale = 0.42
+	_rate = HALF_RATE
+	var b := _tone(_blank(0.9), 110.0, 0.8, 1.2, 0.0, 0.004, 55.0, 0.2)
+	b = _tone(b, 220.0, 0.35, 0.8, 0.0, 0.003, 138.6, 0.1)
+	b = _noise(b, _dice(455), 420.0, 0.3, 0.8, 0.0, 0.003, 200.0)
+	_store("far_stop", 0.24, _muffled(b, 900.0))
+
+
+## Its own note an octave down, and itself above that. As close as somebody walking next to you.
+func _build_tall() -> void:
+	_loop("tall_hum", 0.5, 1, {294: 0.3, 587: 1.0, 589: 0.3, 1175: 0.55, 1177: 0.15, 1762: 0.12, 2350: 0.04}, SLOW_RATE, 0.12)
+	_from_one_side("tall_hum", true)
+	_noise_loop("tall_air", 820.0, 1900.0, 2.7)
+	_from_one_side("tall_air", true)
+	var hum := _layer(BUS_GAME, "tall_hum", TALL_LEVEL)
+	var air := _layer(BUS_GAME, "tall_air", TALL_LEVEL * 0.55)
+	_tall = [hum, _twin(hum, "tall_hum"), air, _twin(air, "tall_air")]
+
+
+## Their light when it leans on you, and a thinner one of the kind that looks under floors.
+func _build_press() -> void:
+	_loop("press_low", 0.5, 1, {155: 0.5, 233: 0.5, 310: 1.0, 311: 0.4, 465: 0.6, 620: 0.5, 621: 0.25, 930: 0.2, 1240: 0.1}, SLOW_RATE, 0.12)
+	_press = [_layer(BUS_GAME, "press_low", PRESS_LEVEL), _layer(BUS_GAME, "gaze", PRESS_ROUGH, 1.0, 0.3)]
+	_apply(_level["press"], "press")
+	var line := _layer(BUS_GAME, "search_bar", CREEP_LEVEL, 1.5, 0.3)
+	var wipe := _layer(BUS_GAME, "search_wipe", CREEP_LEVEL * 0.7, 1.35, 0.9)
+	_creep = [line, _twin(line, "search_bar"), wipe, _twin(wipe, "search_wipe")]
+	_creep[1].pitch_scale = 1.5
+	_creep[3].pitch_scale = 1.35
+
+
+func _build_sheet() -> void:
+	_loop("sheet", 1.0, 1, {240: 0.35, 480: 0.8, 481: 0.3, 720: 0.5, 1201: 0.35, 1680: 0.15, 2793: 0.3, 2795: 0.2}, SLOW_RATE)
+	_from_one_side("sheet", true)
+	var hum := _layer(BUS_GAME, "sheet", SHEET_LEVEL)
+	_sheet = [hum, _twin(hum, "sheet")]
+
+
+## One of the small lights, let go: up out of the floor, past your face on one side, and away over you.
+func _build_told() -> void:
+	_rate = HALF_RATE
+	var near := _tone(_blank(2.4), 196.0, 2.35, 1.0, 0.0, 1.0, 880.0, 2.2, 0.004)
+	near = _tone(near, 392.0, 2.2, 0.35, 0.0, 1.0, 1760.0, 2.2, 0.002)
+	near = _noise(near, _dice(456), 420.0, 2.1, 0.5, 0.05, 1.0, 2100.0)
+	near = _tone(near, 1318.5, 0.9, 0.22, 1.05, 0.02, 0.0, 0.0, 0.004)      # as it goes by
+	var far := near.duplicate()
+	for i in far.size():
+		# one side of you, except at the start and the end, when it is under you and over you
+		far[i] *= lerpf(0.95, 0.4, sin(PI * clampf(float(i) / far.size() * 1.1, 0.0, 1.0)))
+	_store_two("told", 0.2, near, far)
+
+
+## Players for the music, and the room's other self. The files are fetched after this, one a frame.
+func _build_music() -> void:
+	for i in 3:
+		_new_deck(_decks, MUSIC_LAYERS)
+	for i in PIANO_RINGING + 3:
+		_new_deck(_piano)
+	for p in _room.slice(0, 4) + _open + [_night_warm]:
+		var other := _player(BUS_BED)
+		other.stream = p.stream
+		other.set_meta("from", p.get_meta("from"))
+		p.set_meta("tuned", other)
+		p.set_meta("value", p.volume_linear / p.get_meta("gain"))
+		_in_tune.append(p)
+	for moment: String in MUSIC:
+		for file: String in MUSIC[moment]["files"] + ([MUSIC[moment]["go"]] if MUSIC[moment].has("go") else []):
+			_unbuilt.append(_music_wav.bind(file))
+	_unbuilt.append(_music_wav.bind(STEP_BACK))
+	for key: String in PIANO_KEYS:
+		_unbuilt.append(_music_wav.bind("you_" + key))
 
 
 ## The machine that took you apart, twice round, through a loudspeaker the size of a coin.

@@ -1,0 +1,5 @@
+Salamander Grand Piano V3, recorded by Alexander Holm.
+Licence: Creative Commons Attribution 3.0 (http://creativecommons.org/licenses/by/3.0/).
+Original: https://archive.org/details/SalamanderGrandPianoV3
+These 30 mp3 files: https://tonejs.github.io/audio/salamander/
+The game must credit Alexander Holm.

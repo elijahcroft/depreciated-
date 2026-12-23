@@ -9,7 +9,11 @@ extends CanvasLayer
 #   echo()      a fragment of someone who was here before.
 #   overheard() the evaluators talking to each other, as if nobody is in here.
 # And one is on your side of the glass:
-#   neighbour_say()  whoever is next door, low on the left, in the colour of its light.
+#   neighbour_say()  whoever is next door, in the colour of its light: low on the left, or, once
+#                    neighbour_at() has said where, at that point of the world.
+#
+# Two lines of text are never on top of each other. Next door's words are the ones that move:
+# _others() is every other text on the screen, and _step_place() keeps them out of all of it.
 #
 # This module never reads the keyboard. main.gd calls pick(), hurry() and so on.
 # Every wait runs on _t, which stops while the tree is paused and follows Engine.time_scale.
@@ -21,6 +25,7 @@ extends CanvasLayer
 # the time and only shown differently, so set_layout() can be called at any moment.
 # Timing always comes from the shared code, never from a layout.
 
+signal gap_lit(index: int)         # gaps_light(): this gap has lit up, 0 is the first
 signal _tick
 signal _card_closed
 
@@ -78,6 +83,30 @@ const READER_STEP := 62.0
 const HAND_SIZE := 16            # a note somebody wrote, rather than one the log made
 const NEXT_GAP := 0.9            # a line is never up for less than this before the next
 const REPLY_WIDTH := 372.0       # the small choice for answering next door
+const TELL_WIDTH := 460.0        # the same for reply(), whose lines are longer
+const KEEP := "keep it under"    # what key 3 is called before it has a name
+const NAME_SIZE := 16            # and how large that stands over what you are about to say
+const BOX_KEY := 16              # the numbers in box()
+const BLINK_FOR := 0.7           # a key that was heard and did nothing
+const PLACE_SIZE := 28           # next door's words where they belong in the world
+const PLACE_WIDTH := 430.0
+const PLACE_EDGE := 64.0         # they are never nearer to the edge of the screen than this,
+const PLACE_CLEAR := 16.0        # nor to any other words than this
+const PLACE_SPEED := 400.0       # and never faster than this while one of them is being read
+const PLACE_QUICK := 1500.0
+const PANEL_ROOM := 300.0        # kept free for the panel of "one" and "corner", open or not
+const AIM := Vector2(76.0, 40.0) # and this much on every side of the middle, where you look at things
+const CALL_WIDTH := 760.0
+const GAPS_FOR := 1.9            # gaps_light(): all of them together, however many: as long as
+                                 # one short line of the evaluators
+const GAPS_SIZE := 17
+const GAPS_LINE := 23.0
+const SOLID := 0.95               # how dark it is behind words that have to be read, in the panel and in a
+                                 # box: nothing in the world shows through. An empty panel is lighter
+const REPLY_LOW := 34.0          # reply_low(): how much lower the box stands
+const CLEAR_ROOM := 240.0        # keep_clear(): with less than this above it, next door's words go below it
+const CLEAR_DARK := 44.0         # and so much further away, or the dark round them would lie on it
+const TITLE_UP := 0.6            # the last title: how long it takes to be there
 const WHERE_SIZE := Vector2(150.0, 28.0)
 const OTHER_SIZE := 32           # someone else's line in your trace
 const OTHER_LINE := 40.0
@@ -113,10 +142,12 @@ void fragment() {
 const HALO_SHADER := "shader_type canvas_item;
 uniform vec2 box = vec2(400.0, 100.0);
 uniform float soft = 70.0;
+uniform vec3 spare = vec3(0.0);   // a light that keeps its brightness: where, and how large
 void fragment() {
 	vec2 q = abs(UV - 0.5) * box - (box * 0.5 - vec2(soft));
 	float d = length(max(q, vec2(0.0))) / soft;
-	COLOR = vec4(0.016, 0.024, 0.039, 0.62 * (1.0 - smoothstep(0.0, 1.0, d)) * COLOR.a);
+	float dark = spare.z > 0.0 ? smoothstep(spare.z, spare.z * 2.4, distance(UV * box, spare.xy)) : 1.0;
+	COLOR = vec4(0.016, 0.024, 0.039, 0.62 * (1.0 - smoothstep(0.0, 1.0, d)) * dark * COLOR.a);
 }"
 
 const GLOW_SHADER := "shader_type canvas_item;
@@ -226,6 +257,23 @@ var _door_lit := -100.0              # when it last spoke
 var _door_lift := 0.0
 var _door_over := 0.0                # raised above your possible answers
 
+var _door_read := 0.0                # one of its lines is being read until then
+var _door_halo: ColorRect
+var _spare := Vector3.ZERO           # next door's light on the screen, and how large: spare_light()
+var _door_halo_old: ColorRect        # once more, behind what was said before the newest line: that is dimmer
+var _clear := Rect2()                # keep_clear(): next door's words are never on this part of the screen
+var _clear_below := false            # and there is too little room above it
+var _place_on := false               # neighbour_at(): its words stand at a point, not low on the left
+var _place_want := Vector2.ZERO      # that point
+var _place := Vector2.ZERO           # the lower left corner of what it says, now
+var _place_set := false              # false: whatever it says next is there at once
+var _place_lit := 1.0                # they had to step aside: 0, and up again where they are now
+var _place_side := 1.0               # which side of you the point is on when it is behind you
+var _call_label: Label               # next door, out loud
+var _call_token := 0
+var _calling := false                # from the first frame of it to the last
+var _over := false                   # over_black()
+
 var _where: Control                  # which room the evaluators are looking into
 var _where_name := ""
 var _where_from := 0.0               # 0 is next door, 1 is you
@@ -289,6 +337,7 @@ var _trace_sub: Label
 var _watch := 0.0
 var _watch_since := 0.0
 var _watch_tween: Tween
+var _watch_to := 0.0
 
 var _choice_panel: PanelContainer
 var _choice_header: Label
@@ -306,9 +355,16 @@ var _choice_rules: Array[ColorRect] = []     # shown where a missing thought wou
 var _choice_bar: ColorRect
 var _choice: Dictionary = {}     # the open choice, or empty
 
+var _form := {}                      # what is special about the open (or last) choice, see _ask()
+var _key_name := KEEP                # what key 3 is called
+var _blinks: Array[float] = [-100.0, -100.0, -100.0]     # when each key was last refused
+var _blinking := false
+
 var _choice_root: Control
 var _choice_width := CHOICE_WIDTH
 var _choice_small := false       # answering next door while you go on working
+var _choice_low := 0.0           # how much lower than usual the open (or last) one stands
+var _reply_low := false
 var _choice_titled := false      # the open (or last) choice came from choose()
 
 var _layout := "one"
@@ -343,6 +399,16 @@ var _word_row: Dictionary = {}       # the line the current word() types into
 var _free_said: Array[Dictionary] = []   # thoughts said outside the panel: {text, t}
 var _taking: Array[Dictionary] = []      # free thoughts on their way into the panel
 var _taking_root: Control
+var _run := {}                       # everything you ever said, running through the panel; see trace_run()
+var _run_token := 0
+var _solid := 0.0                    # how dark it is behind the words in the panel now; 0 when there are none
+var _run_view: Control               # where it is drawn,
+var _run_small: Control              # and where "classic" draws it
+var _cuts := 0
+var _waits: Array[SceneTreeTimer] = []
+var _card_waits: Array[SceneTreeTimer] = []
+var _let_go_now: Array[SceneTreeTimer] = []
+var _aloud_path := Rect2()           # from the middle of the screen to where it lands
 var _inline: Control                 # the choice inside the panel
 var _inline_on := false
 var _inline_h := 0.0
@@ -382,9 +448,18 @@ var _card_eyebrow: Label
 var _card_title: Label
 var _card_body: Label
 var _card_lines: Label
+var _card_credit: Label
 var _card_button: Button
 var _card_open := false
 var _paused: Control
+var _black_card: Control
+var _black_label: Label
+var _black_token := 0
+
+# These outlive the scene: the last title stands where the first one stood, also after a jump.
+static var _first_card := {}         # what the first title card was made of
+static var _credit := ""
+var _credit_next := false            # the next show_card() is the one that has it
 
 
 func _ready() -> void:
@@ -415,6 +490,7 @@ func _ready() -> void:
 	_glitch = _add_full(self, _shader_rect(GLITCH_SHADER))
 	_glitch_mat = _glitch.material
 	_black = _add_full(self, _overlay(Color.BLACK))
+	_build_black_card()
 	_build_card()
 	_build_paused()
 	reset()
@@ -430,7 +506,11 @@ func _process(delta: float) -> void:
 		_read_closely()
 	if _t - _slots_changed < SLOTS_SETTLE + 0.1:
 		_slots.queue_redraw()
+	if _t > _run.get("until", INF) and not is_choosing():
+		_run_end()
 	_step_panel(delta)
+	_step_blink()
+	_step_middle()
 	_step_door(delta)
 	_step_where(delta)
 	_pull_halo.visible = _pull_label.modulate.a > 0.0
@@ -441,17 +521,36 @@ func _process(delta: float) -> void:
 	_step_flags()
 	_step_spoken(delta)
 	_step_reader(delta)
+	var over := _let_go_now
+	_let_go_now = []
+	for timer in over:
+		timer.timeout.emit()
 	_tick.emit()
 
 
 func reset() -> void:
+	_cuts += 1
+	_let_go(_waits)
+	_let_go(_card_waits)
 	_word_token += 1
 	_under_token += 1
 	_echo_token += 1
 	_overheard_token += 1
 	_overheard_free_at = 0.0
 	for line in _overheard.get_children():
-		line.queue_free()
+		_discard(line)
+	_run_end()
+	_solid = 0.0
+	_trace.queue_redraw()
+	_reply_low = false
+	_choice_low = 0.0
+	keep_clear(Rect2())
+	over_black(false)
+	_black_card_end()
+	third_key(KEEP)
+	_place_on = false
+	_door_over = 0.0
+	_choice_root.modulate.a = 1.0
 	set_watch(0.0, 0.0)
 	set_under_slots(0, 0)
 	set_chrome(true, 0.0)
@@ -488,7 +587,7 @@ func reset() -> void:
 	_set_alpha(_ghost, 0.0)
 	_set_alpha(_under_label, 0.0)
 	for e in _echo_root.get_children():
-		e.queue_free()
+		_discard(e)
 	clear_operator()
 	trace_clear()
 	set_warm_word("")
@@ -529,10 +628,14 @@ func word(text: String, hold: float = -1.0, keep: bool = false, planted: bool = 
 		hold = 1.15 + 0.042 * text.length()
 	_set_alpha(_ghost, 0.0)
 	_word_raw = text
+	if _free.visible and _choice_panel.visible and not is_choosing() and not _choice_small:
+		_set_alpha(_choice_panel, 0.0)       # a box on its way out does not stay behind the words
+		_choice_panel.visible = false
 	var row := _row_for_word(text)
 	_set_word_text(_lay_out_word(text))
 	_word_label.visible_characters = 0
 	_set_alpha(_thought, 1.0)
+	_make_room()
 
 	var start := _t
 	var end := start + text.length() / cps + hold
@@ -602,10 +705,14 @@ func under(text: String, hold: float = -1.0, strength: float = 1.0) -> void:
 		hold = 1.5 + 0.05 * text.length()
 	_under_label.text = _wrap(text, _serif_italic, UNDER_SIZE, UNDER_WIDTH, true)
 	var dx := randf_range(-0.1, 0.1) * _hud.size.x
-	if not _door_lines.is_empty():
+	if not _door_lines.is_empty() and not _place_on:
 		# next door is speaking on the left: keep to your own side
 		_under_label.text = _wrap(text, _serif_italic, UNDER_SIZE, 520.0, true)
 		dx = randf_range(0.06, 0.1) * _hud.size.x
+	_under_label.offset_left = dx
+	_under_label.offset_right = dx
+	_apply_view()
+	dx = _under_beside(dx)
 	_under_label.offset_left = dx
 	_under_label.offset_right = dx
 	_set_alpha(_under_label, 0.0)
@@ -618,6 +725,39 @@ func under(text: String, hold: float = -1.0, strength: float = 1.0) -> void:
 	_under_skip = false
 	_fade(_under_label, 0.0, 0.45)
 	await _wait(0.45)
+
+
+## Where it is now.
+func _under_rect() -> Rect2:
+	var box := _under_label.get_minimum_size()
+	var y := _hud.size.y * _under_label.anchor_top + _under_label.offset_top
+	if _under_label.grow_vertical == Control.GROW_DIRECTION_BEGIN:
+		y -= box.y
+	return Rect2(Vector2((_hud.size.x - box.x) * 0.5 + _under_label.offset_left, y), box)
+
+
+## Moves it sideways if next door's words, or what you could say back, are in its place already.
+func _under_beside(dx: float) -> float:
+	var there: Array[Rect2] = []
+	if _place_on and _place_set and not _door_lines.is_empty():
+		var size := _place_block()
+		there.append(Rect2(_place - Vector2(0.0, size.y), size))
+	if _choice_small and _choice_panel.visible:
+		there.append(_choice_rect())
+	var me := _under_rect()
+	var most := (_hud.size.x - me.size.x) * 0.5 - EDGE
+	for r in there:
+		me.position.x = (_hud.size.x - me.size.x) * 0.5 + dx
+		r = r.grow(PLACE_CLEAR)
+		if not me.intersects(r):
+			continue
+		var right := dx + r.end.x - me.position.x
+		var left := dx + r.position.x - me.end.x
+		if right <= most and (absf(right - dx) <= absf(left - dx) or left < -most):
+			dx = right
+		elif left >= -most:
+			dx = left
+	return dx
 
 
 ## Something that is not yours, overheard.
@@ -801,6 +941,7 @@ func trace_clear() -> void:
 	for item in _trace_items:
 		item.root.queue_free()
 	_trace_items.clear()
+	_run_end()
 	_drop_leak()
 	_drop_rows(func(row: Dictionary) -> bool: return row.kind != "op")
 
@@ -837,7 +978,7 @@ func trace_add(text: String, note: String = "ok", kind: String = "") -> int:
 
 	var id := _trace_next_id
 	_trace_next_id += 1
-	_trace_items.append({"id": id, "root": root, "text": text_label, "note": note_label, "token": 0})
+	_trace_items.append({"id": id, "root": root, "text": text_label, "note": note_label, "token": 0, "to": ""})
 	var theirs := kind == "recovered_warm"
 	var recovered := kind == "recovered" or theirs
 	if recovered:
@@ -861,7 +1002,9 @@ func trace_add(text: String, note: String = "ok", kind: String = "") -> int:
 	_fade(root, 1.0, 0.35)
 	var slide := func(v: float) -> void: root.add_theme_constant_override("margin_left", roundi(v))
 	slide.call(10.0)
-	root.create_tween().tween_method(slide, 10.0, 0.0, 0.4).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	var sliding := root.create_tween()
+	root.set_meta("slide", sliding)
+	sliding.tween_method(slide, 10.0, 0.0, 0.4).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	return id
 
 
@@ -885,6 +1028,7 @@ func trace_rewrite(id: int, to: String, seconds: float = 0.8) -> void:
 	if item.is_empty():
 		return
 	item.token += 1
+	item.to = _wrap_trace(to)                # a cut finishes it at once
 	var token: int = item.token
 	var alive := func() -> bool: return item.token == token and not _trace_item(id).is_empty()
 	_rewrite_row(_row_of(id), to, seconds)
@@ -933,7 +1077,8 @@ func trace_other(who: String, text: String) -> void:
 	_other_at = _t
 	var start := _t
 	var total: int = item.text.text.length()
-	while _on_screen(item.root):
+	var cuts := _cuts
+	while _on_screen(item.root) and cuts == _cuts:
 		var n := int((_t - start) * 26.0) + 1
 		item.text.visible_characters = n if n < total else -1
 		_type_row(row, n if n < row.label.text.length() else -1)
@@ -995,7 +1140,7 @@ func _drop_leak() -> void:
 	if _leak.is_empty():
 		return
 	var node: Node = _leak.row.node
-	_leak.root.queue_free()
+	_discard(_leak.root)
 	_leak = {}
 	_drop_rows(func(row: Dictionary) -> bool: return row.node == node)
 
@@ -1048,6 +1193,7 @@ func set_watch(level: float, seconds: float = 1.5) -> void:
 	if seconds <= 0.0:
 		_apply_watch(level)
 		return
+	_watch_to = level
 	_watch_tween = create_tween()
 	_watch_tween.tween_method(_apply_watch, _watch, level, seconds).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
@@ -1070,6 +1216,8 @@ func _read_closely() -> void:
 
 func _draw_trace_edge() -> void:
 	var h := _trace.size.y
+	if _solid > 0.0:
+		_trace.draw_rect(Rect2(Vector2.ZERO, _trace.size), Color(VOID, _solid))
 	if _watch <= 0.0:
 		_trace.draw_rect(Rect2(0, 0, 1, h), WIRE_DIM)
 		return
@@ -1099,6 +1247,8 @@ func set_chrome(on: bool, seconds: float = 0.6) -> void:
 	# without the dark behind it, a thought under the words needs a heavier edge to be read
 	_under_label.label_settings.outline_color.a = 0.6 if on else 0.95
 	_under_label.label_settings.outline_size = 8 if on else 14
+	_step_middle()                           # an open box may just have gone to the bottom
+	_make_room()
 
 
 ## The two evaluators ("a" and "b") talking to each other. Returns when the line has been
@@ -1159,6 +1309,7 @@ func _push_overheard(who: String, text: String) -> void:
 	row.modulate.a = 0.0
 	_overheard.add_child(row)
 	_fade(row, 1.0, 0.12)
+	_make_room()
 
 
 func _overheard_linger(count: int) -> void:
@@ -1199,6 +1350,7 @@ func neighbour_say(text: String, hold: float = -1.0) -> void:
 		if token != _door_token:
 			return
 	_push_door(text.to_lower())
+	_door_read = maxf(_door_read, start + hold)
 	_door_until = maxf(_door_until, start + hold + 2.4)
 	while _t < start + hold:
 		await _tick
@@ -1222,33 +1374,159 @@ func _door_color() -> Color:
 	return STRANGER if _door_voice == "7" else NEXT
 
 
-func _push_door(text: String, mine := false) -> void:
+func _push_door(text: String, mine := false, even := false) -> void:
 	while _door_lines.size() >= NEXT_MAX:
-		_door_lines.pop_front().label.queue_free()
+		_discard(_door_lines.pop_front().label)
 	var label := _label(_serif_italic if mine else _serif, NEXT_SIZE, WIRE if mine else _door_color(), 9)
 	label.label_settings.outline_color.a = 0.85
-	label.text = _wrap(text, label.label_settings.font, NEXT_SIZE, NEXT_WIDTH - (34.0 if mine else 0.0), false)
 	label.modulate.a = 0.0
 	_door.add_child(label)
-	_door_lines.append({"label": label, "h": label.get_minimum_size().y, "t": _t, "up": 0.0, "mine": mine})
+	var line := {"label": label, "raw": text, "w": 0.0, "h": 0.0, "t": _t, "up": 0.0, "mine": mine, "even": even}
+	_dress(line)
+	_door_lines.append(line)
 	if not mine:
 		_door_lit = _t
 
 
+## Its size and its line breaks: larger where it stands in the world than low on the left.
+func _dress(line: Dictionary) -> void:
+	var label: Label = line.label
+	var settings := label.label_settings
+	settings.font_size = PLACE_SIZE if _place_on else NEXT_SIZE
+	label.text = _wrap(line.raw, settings.font, settings.font_size, (PLACE_WIDTH if _place_on else NEXT_WIDTH) - (34.0 if line.mine else 0.0), _place_on or line.even)
+	label.reset_size()
+	line.w = label.get_minimum_size().x + (34.0 if line.mine else 0.0)
+	line.h = label.get_minimum_size().y
+
+
 func _clear_door() -> void:
 	_door_token += 1
+	_call_token += 1
 	_door_free_at = 0.0
 	_door_until = 0.0
+	_door_read = 0.0
 	_door_light = 0.0
 	for line in _door_lines:
-		line.label.queue_free()
+		_discard(line.label)
 	_door_lines.clear()
+	_set_alpha(_call_label, 0.0)
+	_calling = false
+	_place_set = false
+	_door_halo.visible = false
+	_door_halo_old.visible = false
 	_door.queue_redraw()
 
 
+## Next door, out loud: the largest words there are, in its colour, with their capitals, where
+## its other words would be. Those are gone while it stands. Returns when it has gone again.
+func next_aloud(text: String, hold: float = -1.0) -> void:
+	_call_token += 1
+	var token := _call_token
+	if hold < 0.0:
+		hold = 1.8 + 0.06 * text.length()
+	for line in _door_lines:
+		_discard(line.label)
+	_door_lines.clear()
+	_call_label.text = _wrap(text, _serif, ALOUD_SIZE, minf(CALL_WIDTH, _hud.size.x - PLACE_EDGE * 2.0), true)
+	_call_label.reset_size()
+	_set_alpha(_call_label, 0.0)
+	_calling = true
+	_place_set = false                       # it comes up where it belongs, not where the others were
+	_step_place(0.0)
+	_fade(_call_label, 1.0, 0.25)
+	_door_lit = _t
+	var end := _t + 0.25 + hold
+	_door_free_at = maxf(_door_free_at, end + 0.35)      # a smaller line waits for it to go
+	while _t < end:
+		await _tick
+		if token != _call_token:
+			return
+	_fade(_call_label, 0.0, 0.35)
+	end += 0.35
+	while _t < end or _call_label.modulate.a > 0.0:
+		await _tick
+		if token != _call_token:
+			return
+	_calling = false
+
+
+## Where next door's words belong, on the screen. main.gd calls it every frame; the point may be
+## anywhere, also far outside. They stand there, whole, at least 64 px from every edge and never
+## on any other words. seen = false: low on the left.
+func neighbour_at(point: Vector2, seen: bool) -> void:
+	_place_want = point
+	if seen == _place_on:
+		return
+	_place_on = seen
+	_place_set = false
+	_door_over = 0.0
+	for line in _door_lines:
+		_dress(line)
+	_place_lit = 0.0 if not _door_lines.is_empty() or _calling else 1.0
+
+
+## The same from a point in the world. Behind you, they wait at the side it is on, and do not
+## change sides before it is clearly nearer the other way round.
+func neighbour_from(camera: Camera3D, at: Vector3) -> void:
+	var to := camera.global_transform.affine_inverse() * at
+	var size := _hud.size
+	var half := tan(deg_to_rad(camera.fov) * 0.5)
+	var far := (size.y if camera.keep_aspect == Camera3D.KEEP_HEIGHT else size.x) * 0.5 / half
+	var ahead := -to.z
+	var least := maxf(to.length() * 0.15, 0.01)
+	if ahead > 0.0:
+		if absf(to.x) > 0.01:
+			_place_side = signf(to.x)
+		neighbour_at(size * 0.5 + Vector2(to.x, -to.y) * far / maxf(ahead, least), true)
+		return
+	var flat := Vector2(to.x, to.z)
+	if absf(to.x) > flat.length() * 0.3:
+		_place_side = signf(to.x)
+	neighbour_at(Vector2(size.x * (0.5 + _place_side), size.y * 0.5 - to.y * far / maxf(flat.length(), least)), true)
+
+
+## Something in the world that has to be seen: next door's words are never on this strip of the screen,
+## and with too little room above it always below it, however many lines there are. Measured like
+## neighbour_at(). An empty one, a cut or reset() ends it.
+func keep_clear(strip: Rect2) -> void:
+	_clear = strip.intersection(Rect2(Vector2.ZERO, _hud.size))
+	_clear_below = _clear.has_area() and _clear.position.y < CLEAR_ROOM + (40.0 if _clear_below else 0.0)
+
+
+## The same round some points in the world, every frame, and `grow` further on every side: enough for
+## a light under the floor and the word below it. No points, or all of them behind you: nothing.
+func keep_clear_from(camera: Camera3D, points: Array, grow := 56.0) -> void:
+	var strip := Rect2()
+	var size := _hud.size
+	var far := (size.y if camera.keep_aspect == Camera3D.KEEP_HEIGHT else size.x) * 0.5 / tan(deg_to_rad(camera.fov) * 0.5)
+	var into := camera.global_transform.affine_inverse()
+	for point: Vector3 in points:
+		var to := into * point
+		if to.z > -0.05:
+			continue
+		var spot := Rect2(size * 0.5 + Vector2(to.x, -to.y) * far / -to.z, Vector2.ZERO).grow(grow)
+		strip = strip.merge(spot) if strip.has_area() else spot
+	keep_clear(strip)
+
+
+## Next door's own light: the dark behind its words leaves it as bright as it is. `there` is false when it is not to be seen.
+func spare_light(camera: Camera3D, at: Vector3, there: bool) -> void:
+	var to := camera.global_transform.affine_inverse() * at
+	_spare = Vector3.ZERO
+	if not there or to.z > -0.3:
+		return
+	var size := _hud.size
+	var far := (size.y if camera.keep_aspect == Camera3D.KEEP_HEIGHT else size.x) * 0.5 / tan(deg_to_rad(camera.fov) * 0.5)
+	_spare = Vector3(size.x * 0.5 + to.x * far / -to.z, size.y * 0.5 - to.y * far / -to.z, clampf(0.6 * far / -to.z, 14.0, 80.0))
+
+
 func _step_door(delta: float) -> void:
-	var over := _choice_panel.size.y + 16.0 if _choice_small and is_choosing() else 0.0
-	_door_over = lerpf(_door_over, over, 1.0 - exp(-delta * 10.0))
+	var replying := _choice_small and _choice_panel.visible
+	var tall := _choice_panel.get_combined_minimum_size().y if replying else 0.0
+	_door_over = lerpf(_door_over, tall + 16.0 if replying else 0.0, 1.0 - exp(-delta * 10.0))
+	# what you could say back waits until the words it belongs to have made room for it
+	var room := not replying or _place_on or _door_lines.is_empty() or _door_over >= tall - 10.0
+	_choice_root.modulate.a = move_toward(_choice_root.modulate.a, 1.0, delta / 0.12) if room else 0.0
 	_door.offset_top = -58.0 - _door_lift - _door_over
 	_door.offset_bottom = _door.offset_top
 	# the last thing said waits for your answer
@@ -1256,32 +1534,47 @@ func _step_door(delta: float) -> void:
 		_door_until = maxf(_door_until, _t + 1.6)
 	var leaving := _t >= _door_until and _t >= _door_free_at
 	var ease_up := 1.0 - exp(-delta * 7.0)
-	var up := 12.0
+	var up := 0.0 if _place_on else 12.0
 	for i in range(_door_lines.size() - 1, -1, -1):
 		var line := _door_lines[i]
-		var age: float = _t - line.t
-		var older := _door_lines.size() - 1 - i
-		line.up = up if age <= delta else lerpf(line.up, up, ease_up)
+		line.up = up if _t - line.t <= delta else lerpf(line.up, up, 1.0 - exp(-delta * 14.0))
 		up += line.h + 9.0
-		var slid := 1.0 - pow(1.0 - clampf(age / 0.7, 0.0, 1.0), 3.0)
-		line.label.position = Vector2(EDGE + 34.0 if line.mine else EDGE - 54.0 * (1.0 - slid), -line.up - line.h)
+	for i in _door_lines.size():
+		var line := _door_lines[i]
+		var older := _door_lines.size() - 1 - i
 		if leaving:
 			line.label.modulate.a = move_toward(line.label.modulate.a, 0.0, delta / 0.9)
-		else:
+		elif i == 0 or _door_lines[i - 1].up >= line.up + line.h - 2.0:     # not before the last one has moved up
 			line.label.modulate.a = lerpf(line.label.modulate.a, [1.0, 0.62, 0.36][older], 1.0 - exp(-delta * 5.0))
 	if leaving and not _door_lines.is_empty() and _door_lines.all(func(l: Dictionary) -> bool: return l.label.modulate.a <= 0.0):
 		for line in _door_lines:
-			line.label.queue_free()
+			_discard(line.label)
 		_door_lines.clear()
+	if _is_placed():
+		_step_place(delta)
+	else:
+		_place_set = false
+		_place_lit = move_toward(_place_lit, 1.0, delta / 0.18)
+		_door_halo.visible = false
+		_door_halo_old.visible = false
+		for line in _door_lines:
+			line.label.visible = true
+			var slid := 1.0 - pow(1.0 - clampf((_t - line.t) / 0.7, 0.0, 1.0), 3.0)
+			line.label.position = Vector2(EDGE + 34.0 if line.mine else EDGE - 54.0 * (1.0 - slid), -line.up - line.h)
+	_door.modulate.a = _place_lit
 	var here := not _door_lines.is_empty()
 	# its light under the door: up as something is passed, then lower while it waits
 	var light := 0.0
-	if here and not leaving:
+	if (here and not leaving) or _calling:
 		light = 0.62 + 0.38 * (1.0 - smoothstep(0.2, 1.8, _t - _door_lit)) + 0.05 * sin(_t * 2.3) * sin(_t * 0.9)
 		if _door_voice == "7":
 			light = 0.42
+	if _place_on:
+		light = 0.0                          # in the world it has its own
 	var before := _door_light
 	_door_light = lerpf(_door_light, light, 1.0 - exp(-delta * (6.0 if light > _door_light else 2.2)))
+	if _place_on:
+		_door_light = 0.0
 	if _door_light > 0.004 or before > 0.004:
 		_door.queue_redraw()
 	if _choice_small and _choice_panel.visible:
@@ -1293,10 +1586,304 @@ func _step_door(delta: float) -> void:
 		_place_choice(aside if not _choice_panel.visible or absf(aside - at) < 0.5 else lerpf(at, aside, ease_up))
 
 
+# --- its words, at a point in the world
+
+## Out loud they are always placed so that they are on nothing else, also low on the left.
+func _is_placed() -> bool:
+	return _place_on or _calling
+
+
+## Something is there from this frame on, and not from the next: its words step aside before it is
+## drawn, not after.
+func _make_room() -> void:
+	if _is_placed() and _place_set:
+		_step_place(0.0)
+		_door.modulate.a = _place_lit
+
+
+## What next door has on the screen, as large as it will be once everything has moved up.
+func _place_block() -> Vector2:
+	if _calling:
+		return _call_label.get_minimum_size()
+	var size := Vector2.ZERO
+	for line in _door_lines:
+		size.x = maxf(size.x, line.w)
+		size.y += line.h + 9.0
+	return size - Vector2(0.0, 9.0) if size.y > 0.0 else size
+
+
+func _step_place(delta: float) -> void:
+	var size := _place_block()
+	if size == Vector2.ZERO:
+		_place_set = false
+		_place_lit = 1.0
+		_door_halo.visible = false
+		_door_halo_old.visible = false
+		return
+	_place_lit = move_toward(_place_lit, 1.0, delta / 0.18)
+	# everything here is about one point, the lower left corner of all of it. The other words are
+	# grown by its size, and then that point only has to stay outside them
+	var lo := Vector2(PLACE_EDGE, PLACE_EDGE + size.y)
+	var hi := Vector2(_hud.size.x - PLACE_EDGE - size.x, _hud.size.y - PLACE_EDGE)
+	var closed: Array[Rect2] = []
+	var others := _others()
+	if _clear.has_area():
+		others.append(Rect2(0.0, 0.0, _hud.size.x, _clear.end.y + CLEAR_DARK) if _clear_below else _clear.grow(CLEAR_DARK))
+	for r in others:
+		closed.append(Rect2(r.position.x - size.x - PLACE_CLEAR, r.position.y - PLACE_CLEAR,
+				r.size.x + size.x + PLACE_CLEAR * 2.0, r.size.y + size.y + PLACE_CLEAR * 2.0))
+	# the newest line stands on the point, what was said before it is above
+	var head := size if _calling else Vector2(_door_lines[-1].w, _door_lines[-1].h)
+	var want := Vector2(lo.x, hi.y)
+	if _place_on:
+		want = (_place_want + Vector2(-head.x, head.y) * 0.5).clamp(lo, hi)
+	var goal := _nearest_open(want, _place if _place_set else want, closed, lo, hi)
+	if goal == Vector2.INF:
+		if not _calling and _door_lines.size() > 1:
+			_discard(_door_lines.pop_front().label)      # too much on the screen: the oldest goes first
+			_step_place(0.0)
+			return
+		goal = want
+		_place_lit = 0.0                     # no room at all. Not seen is better than on top of something
+	if not _place_set:
+		_place = goal
+		_place_set = true
+	else:
+		_move_place(goal, closed, lo, hi, (PLACE_SPEED if _calling or _t < _door_read else PLACE_QUICK) * delta, delta)
+	var at := _place.round() - Vector2(0.0, _hud.size.y + _door.offset_top)
+	var shown := _call_label.modulate.a
+	for line in _door_lines:
+		line.label.visible = not _calling         # it waits until that has been said
+		line.label.position = at + Vector2(34.0 if line.mine else 0.0, -line.up - line.h)
+		if not _calling:
+			shown = maxf(shown, line.label.modulate.a)
+	_call_label.position = at - Vector2(0.0, size.y)
+	_door_halo.visible = true
+	_door_halo.modulate.a = shown
+	_door_halo.size = size + Vector2(150, 120)
+	_door_halo.position = at + Vector2(-75.0, -size.y - 60.0)
+	_door_halo.material.set_shader_parameter("box", _door_halo.size)
+	_spare_on(_door_halo)
+	_step_old_halo(at)
+
+
+## The older lines are dimmer, so a sign on the wall behind them needs to be darker still.
+func _step_old_halo(at: Vector2) -> void:
+	var older := _door_lines.size() - 1
+	_door_halo_old.visible = older > 0 and _place_on and not _calling
+	if not _door_halo_old.visible:
+		return
+	var wide := 0.0
+	var shown := 0.0
+	for i in older:
+		wide = maxf(wide, _door_lines[i].w)
+		shown = maxf(shown, _door_lines[i].label.modulate.a)
+	var low: float = _door_lines[older - 1].up
+	var size := Vector2(wide, _door_lines[0].up + _door_lines[0].h - low)
+	_door_halo_old.modulate.a = clampf(shown / 0.62, 0.0, 1.0) * clampf((_t - _door_lines[-1].t) / 0.5, 0.0, 1.0)
+	_door_halo_old.size = size + Vector2(150, 120)
+	_door_halo_old.position = at + Vector2(-75.0, -low - size.y - 60.0)
+	_door_halo_old.material.set_shader_parameter("box", _door_halo_old.size)
+	_spare_on(_door_halo_old)
+
+
+func _spare_on(halo: ColorRect) -> void:
+	var corner := halo.position + Vector2(0.0, _hud.size.y + _door.offset_top)
+	halo.material.set_shader_parameter("spare", Vector3(_spare.x - corner.x, _spare.y - corner.y, _spare.z))
+
+
+## Towards the goal, round whatever is in between, no further than `far`. If something has opened
+## where the words are and they cannot be clear of it within that, they are gone from there at
+## once and come up at the goal: a jump is never seen, and neither is one text on another.
+func _move_place(goal: Vector2, closed: Array[Rect2], lo: Vector2, hi: Vector2, far: float, delta: float) -> void:
+	var here := _place.clamp(lo, hi)
+	if not _is_open(here, closed):
+		here = _nearest_open(here, here, closed, lo, hi)
+	var pushed := here.distance_to(_place)
+	var way := PackedVector2Array() if here == Vector2.INF or pushed > maxf(far, 0.01) else _route(here, goal, closed, lo, hi)
+	if way.is_empty():
+		_place = goal
+		_place_lit = 0.0
+		return
+	var long := 0.0
+	for i in way.size() - 1:
+		long += way[i].distance_to(way[i + 1])
+	var left := minf(maxf(far - pushed, 0.0), long * (1.0 - exp(-delta * 9.0)))
+	_place = here
+	for i in way.size() - 1:
+		var leg := way[i].distance_to(way[i + 1])
+		_place = way[i].move_toward(way[i + 1], left)
+		left -= leg
+		if left <= 0.0:
+			return
+
+
+func _is_open(p: Vector2, closed: Array[Rect2]) -> bool:
+	for r in closed:
+		if p.x > r.position.x + 0.05 and p.x < r.end.x - 0.05 and p.y > r.position.y + 0.05 and p.y < r.end.y - 0.05:
+			return false
+	return true
+
+
+## The free place nearest to `want`; of two that are about as near, the one nearer to `from`, so
+## that it does not go to and fro. INF if there is none.
+func _nearest_open(want: Vector2, from: Vector2, closed: Array[Rect2], lo: Vector2, hi: Vector2) -> Vector2:
+	if _is_open(want, closed):
+		return want
+	var xs := PackedFloat64Array([want.x])
+	var ys := PackedFloat64Array([want.y])
+	for r in closed:
+		for x: float in [r.position.x, r.end.x]:
+			if x >= lo.x and x <= hi.x:
+				xs.append(x)
+		for y: float in [r.position.y, r.end.y]:
+			if y >= lo.y and y <= hi.y:
+				ys.append(y)
+	var best := Vector2.INF
+	var least := INF
+	for x in xs:
+		for y in ys:
+			var p := Vector2(x, y)
+			var cost := p.distance_to(want) + 0.25 * p.distance_to(from)
+			if cost < least and _is_open(p, closed):
+				least = cost
+				best = p
+	return best
+
+
+## The shortest way from one free place to another, as points. Empty if there is none.
+func _route(from: Vector2, to: Vector2, closed: Array[Rect2], lo: Vector2, hi: Vector2) -> PackedVector2Array:
+	if _is_clear(from, to, closed):
+		return PackedVector2Array([from, to])
+	var points := PackedVector2Array([from])
+	for r in closed:
+		for p: Vector2 in [r.position, r.end, Vector2(r.position.x, r.end.y), Vector2(r.end.x, r.position.y)]:
+			if p.x >= lo.x and p.y >= lo.y and p.x <= hi.x and p.y <= hi.y and _is_open(p, closed):
+				points.append(p)
+	points.append(to)
+	var last := points.size() - 1
+	var cost := PackedFloat64Array()
+	var back := PackedInt32Array()
+	var done := PackedByteArray()
+	cost.resize(points.size())
+	cost.fill(INF)
+	back.resize(points.size())
+	done.resize(points.size())
+	cost[0] = 0.0
+	while true:
+		var next := -1
+		for i in points.size():
+			if done[i] == 0 and cost[i] < INF and (next < 0 or cost[i] < cost[next]):
+				next = i
+		if next < 0:
+			return PackedVector2Array()
+		if next == last:
+			break
+		done[next] = 1
+		for i in points.size():
+			var through := cost[next] + points[next].distance_to(points[i])
+			if done[i] == 0 and through < cost[i] and _is_clear(points[next], points[i], closed):
+				cost[i] = through
+				back[i] = next
+	var way := PackedVector2Array([to])
+	var at := last
+	while at != 0:
+		at = back[at]
+		way.insert(0, points[at])
+	return way
+
+
+## Whether the straight line between two points stays out of all of them.
+func _is_clear(a: Vector2, b: Vector2, closed: Array[Rect2]) -> bool:
+	for r in closed:
+		var enter := 0.0
+		var leave := 1.0
+		for axis in 2:
+			var low := r.position[axis] + 0.05
+			var high := r.end[axis] - 0.05
+			var step := b[axis] - a[axis]
+			if absf(step) < 0.0001:
+				if a[axis] <= low or a[axis] >= high:
+					leave = -1.0
+			else:
+				var one := (low - a[axis]) / step
+				var two := (high - a[axis]) / step
+				enter = maxf(enter, minf(one, two))
+				leave = minf(leave, maxf(one, two))
+		if enter < leave:
+			return false
+	return true
+
+
+## Everything else there is to read, and the middle, where you look at things.
+func _others() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	var all := _hud.size
+	if _chrome.modulate.a > 0.02 or _chrome_on:
+		if _one.visible:
+			# as large as the panel usually gets: it may open at any moment
+			var tall := maxf(_panel_h, PANEL_ROOM)
+			if _corner:
+				out.append(Rect2(_panel.position.x, _panel.position.y, _pw + EDGE, tall))
+			else:
+				out.append(Rect2(_panel.position.x, all.y - PANEL_BOTTOM - tall, _pw, tall))
+		elif _trace_shown:
+			out.append(Rect2(_trace.position, _trace.get_combined_minimum_size()))
+		if _classic_left.modulate.a > 0.02:
+			if _operator_box.get_child_count() > 0:
+				out.append(Rect2(_operator_box.position, _operator_box.get_combined_minimum_size()))
+	if _choice_panel.visible and _choice_root.visible:
+		out.append(_choice_rect())
+	if _hint.modulate.a > 0.02 and not _hint.text.is_empty():
+		var box := _hint.get_minimum_size()
+		out.append(Rect2((all.x - box.x) * 0.5, all.y - 20.0 - box.y, box.x, box.y))
+	if _prompt.visible and _prompt.modulate.a > 0.02:
+		var box := _prompt.get_combined_minimum_size()
+		out.append(Rect2((all.x - box.x) * 0.5, all.y * 0.5 + 26.0, box.x, box.y))
+	if _dot.visible and _dot.modulate.a > 0.02:
+		out.append(Rect2(all * 0.5 - AIM, AIM * 2.0))
+	if _free.visible and _thought.modulate.a > 0.02 and not _word_label.text.is_empty():
+		var box := _word_label.get_minimum_size()
+		out.append(Rect2((all.x - box.x) * 0.5, all.y * WORD_AT - box.y * 0.5 + _free.position.y, box.x, box.y))
+	if _under_label.modulate.a > 0.02:
+		out.append(_under_rect())
+	if _aloud.modulate.a > 0.02:
+		out.append(_scaled_rect(_aloud_label))
+		if _aloud_path.has_area():
+			out.append(_aloud_path)
+	if _spoken.modulate.a > 0.02:
+		out.append(_scaled_rect(_spoken_label))
+	if _pull_label.modulate.a > 0.02:
+		out.append(_scaled_rect(_pull_label))
+	for taking in _taking:
+		out.append(_scaled_rect(taking.label))
+	if _overheard.get_child_count() > 0:
+		var box := _overheard.get_combined_minimum_size()
+		out.append(Rect2(all.x * _overheard.anchor_left + EDGE, all.y * _overheard.anchor_top - box.y, box.x, box.y))
+	for label: Label in _echo_root.get_children():
+		out.append(_scaled_rect(label))
+	if not _camera_label.text.is_empty():
+		out.append(_scaled_rect(_camera_label))
+	if _page.visible:
+		for label in _page_lines:
+			out.append(_scaled_rect(label))
+	return out
+
+
+func _scaled_rect(label: Label) -> Rect2:
+	return Rect2(label.position, label.get_minimum_size() * label.scale)
+
+
+## The choice outside the panel, as large as it is once it has been laid out.
+func _choice_rect() -> Rect2:
+	var tall := _choice_panel.get_combined_minimum_size().y
+	return Rect2(_hud.size.x * 0.5 + _choice_panel.offset_left, _hud.size.y + _choice_root.offset_top - 58.0 - tall, _choice_width, tall)
+
+
 func _choice_aside() -> float:
 	if _choice_small:
 		return EDGE + (_choice_width - _hud.size.x) * 0.5
-	if _door_lines.is_empty():
+	if _door_lines.is_empty() or _place_on:
 		return 0.0
 	return maxf(0.0, EDGE + NEXT_WIDTH + 26.0 - (_hud.size.x - _choice_width) * 0.5)
 
@@ -1313,6 +1900,8 @@ func _draw_door() -> void:
 	var color := _door_color()
 	var clear := Color(color, 0.0)
 	var reach := EDGE + NEXT_WIDTH
+	if _place_on:
+		return
 	for part in [[34.0, 0.13], [13.0, 0.2]]:
 		var glow := Color(color, part[1] * _door_light)
 		_door.draw_polygon([Vector2(0, -part[0]), Vector2(reach * 0.8, -part[0]), Vector2(reach, 0), Vector2(0, 0)], [clear, clear, clear, glow])
@@ -1678,12 +2267,31 @@ func say_aloud(text: String, hold: float = -1.0, note: String = "ok", rise: floa
 	_kill_tween(_pull_label)
 	_aloud_label.text = _wrap(text, _serif, ALOUD_SIZE, minf(1100.0, _hud.size.x * 0.84), true)
 	_aloud_label.reset_size()
+	# it comes up through the place of anything else you were thinking
+	if _free.visible and _thought.modulate.a > 0.0:
+		_word_token += 1
+		_fade(_thought, 0.0, 0.12)
+	if _under_label.modulate.a > 0.0:
+		_under_token += 1
+		_fade(_under_label, 0.0, 0.12)
+	if _choice_panel.visible and not is_choosing():
+		_set_alpha(_choice_panel, 0.0)
+		_choice_panel.visible = false
 	_set_alpha(_aloud, 1.0)
+	_aloud_path = Rect2()
+	if _layout != "classic" and _captured():
+		# where it will fly: next door's words are out of the way before it does
+		var box := _aloud_label.get_minimum_size()
+		_aloud_path = Rect2(_hud.size * 0.5 - box * 0.5, box).merge(Rect2(_log_clip.global_position, Vector2(box.x * 0.5, PANEL_LINE * _plines)))
+	_step_middle()
+	_make_room()
 	var start := _t
 	while true:
 		var p := clampf((_t - start) / maxf(rise, 0.01), 0.0, 1.0)
 		var q := 1.0 - pow(1.0 - p, 3.0)
 		var height := lerpf(from, ALOUD_AT, q)
+		if _boxed():
+			height = minf(height, (_choice_rect().position.y - 14.0 - _aloud_label.get_minimum_size().y * 0.5) / _hud.size.y)
 		_place_middle(_aloud_label, height, lerpf(small, 1.0, q))
 		_aloud_label.modulate.a = smoothstep(0.2 if pulled > 0.0 else 0.05, 0.7, p)
 		_fit_halo(_aloud_halo, _aloud_label)
@@ -1709,28 +2317,33 @@ func say_aloud(text: String, hold: float = -1.0, note: String = "ok", rise: floa
 	var row := _row_of(id)
 	row.pending = false
 	row.done = true
+	var into := _run_open_gap()              # it goes where there was nothing to read
 	start = _t
 	var at := _aloud_label.position
 	while _t - start < 0.7:
 		await _tick
 		if token != _aloud_token:
-			_aloud_landed(row)
+			_aloud_landed(row, into, text)
 			return id
 		var q := clampf((_t - start) / 0.7, 0.0, 1.0)
 		_aloud_halo.modulate.a = 1.0 - q
 		if _layout != "classic" and _captured() and row in _log:
 			var goal: Vector2 = _log_clip.global_position + Vector2(8.0, row.y - _log_scroll) + row.label.position
+			if into >= 0 and not _run.is_empty():
+				goal = _log_clip.global_position + Vector2(8.0, _run_top(into))
 			_aloud_label.position = at.lerp(goal, q * q * (3.0 - 2.0 * q))
 			_aloud_label.scale = Vector2.ONE * lerpf(1.0, float(PANEL_SIZE) / ALOUD_SIZE, q * q * (3.0 - 2.0 * q))
 		else:
 			_aloud_label.modulate.a = 1.0 - q
 	_set_alpha(_aloud, 0.0)
-	_aloud_landed(row)
+	_aloud_landed(row, into, text)
 	return id
 
 
-func _aloud_landed(row: Dictionary) -> void:
-	if row in _log:
+func _aloud_landed(row: Dictionary, into: int, text: String) -> void:
+	if into >= 0 and not _run.is_empty() and into < _run.lines.size():
+		_run.lines[into].filled = text
+	if row in _log and row.note_at > _t:     # not if a cut has put it there already
 		row.label.visible_characters = -1
 		row.note_at = _t + 0.25
 		row.noted = _t
@@ -1760,7 +2373,8 @@ func trace_note(id: int, text: String) -> void:
 	item.note.label_settings.font_color = VOICE_B
 	item.note.text = _wrap(text, _sans, 14, TRACE_WIDTH - TRACE_PAD * 2.0, false)
 	var start := _t
-	while _on_screen(item.root) and row.hand == text:
+	var cuts := _cuts
+	while _on_screen(item.root) and row.hand == text and cuts == _cuts:
 		var n := int((_t - start) * 22.0) + 1
 		var done := n >= text.length()
 		item.note.visible_characters = -1 if done else n
@@ -1852,7 +2466,7 @@ func _fill_page(lines: PackedStringArray, size: int, cps: float, quick: bool) ->
 	_page_token += 1
 	var token := _page_token
 	for old in _page_lines:
-		old.queue_free()
+		_discard(old)
 	_page_lines.clear()
 	var left := maxf(96.0, _hud.size.x * 0.5 - 520.0)
 	var y := maxf(104.0, _hud.size.y * 0.16)
@@ -1959,7 +2573,7 @@ func _fit_panel() -> void:
 ## Whether a worded thought goes into the panel now. The lines are recorded by this rule in
 ## both layouts, so switching always finds them there.
 func _captured() -> bool:
-	return _trace_shown and not _capture_off and _chrome_on
+	return _trace_shown and not _capture_off and _chrome_on and not (_over and _black.visible and _black.modulate.a > 0.5)
 
 
 func _capture_changed() -> void:
@@ -1990,8 +2604,8 @@ func _apply_view() -> void:
 	_inline_on = one and _captured() and _choice_titled
 	_choice_root.visible = not _inline_on
 	var lift := _panel_h + PANEL_BOTTOM - 58.0 + 12.0 if above else 0.0
-	_choice_root.offset_top = -lift
-	_choice_root.offset_bottom = -lift
+	_choice_root.offset_top = (_choice_low if _corner else 0.0) - lift
+	_choice_root.offset_bottom = _choice_root.offset_top
 	_door_lift = lift
 	# the one voice that is not part of any of this keeps well away from the panel
 	_overheard.anchor_top = 0.3 if boxed else 0.42
@@ -2007,6 +2621,8 @@ func _apply_view() -> void:
 	_under_label.anchor_bottom = _under_label.anchor_top
 	_under_label.grow_vertical = Control.GROW_DIRECTION_BEGIN if above else Control.GROW_DIRECTION_END
 	var y := -(_panel_h + PANEL_BOTTOM + 11.0) if above else 0.0
+	if not above and _choice_panel.visible and _choice_root.visible and not _choice_small:
+		y = minf(0.0, _choice_rect().position.y - 14.0 - _under_label.get_minimum_size().y - _hud.size.y * UNDER_AT)
 	_under_label.offset_top = y
 	_under_label.offset_bottom = y
 
@@ -2033,6 +2649,8 @@ func _reset_panel() -> void:
 # --- its lines
 
 func _add_row(id: int, kind: String, text: String, said: float) -> Dictionary:
+	if not _aloud_adding:
+		_run_end()                           # something new: the panel is an ordinary panel again
 	var node := Control.new()
 	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	node.position.x = 8.0
@@ -2110,7 +2728,7 @@ func _drop_rows(which: Callable) -> void:
 		var row := _log[i]
 		if which.call(row):
 			_log.remove_at(i)
-			row.node.queue_free()
+			_discard(row.node)
 			row.token += 1
 			gone += row.h
 			for later in range(i, _log.size()):
@@ -2217,6 +2835,7 @@ func _row_ghost(row: Dictionary) -> void:
 		return
 	var ghost := Control.new()
 	ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ghost.set_meta("ghost", true)
 	row.node.add_child(ghost)
 	for layer_color: Color in [Color(OPERATOR, 0.7), row.label.label_settings.font_color]:
 		var copy := _line_label(_serif, PANEL_SIZE, layer_color)
@@ -2268,6 +2887,210 @@ func _scramble_row_thought(to: String, seconds: float) -> void:
 	_word_row.label.label_settings.font_color = INK
 	_rewrite_row(_word_row, to, seconds)
 	_look = {}
+
+
+# --- everything you ever said
+
+## The story's own list, `{text, gap}`, oldest first, runs through the panel in `seconds` and stops
+## dead at the first gap, which lights up. Give the whole list again and it goes on from there to the
+## next one (`pass: true` on a gap: run past it), or give only what comes next. say_aloud() puts
+## its words into the gap that is lit. It stays until something new comes into the trace, a cut, or
+## trace_clear(). Returns which line it stopped at, -1 if there was no gap left or it was cut off.
+func trace_run(lines: Array, seconds: float) -> int:
+	_run_token += 1
+	var token := _run_token
+	if _run.is_empty() or _run.gaps:
+		_run = {"gaps": false, "lines": [], "base": 0, "next": 0, "at": 0.0, "until": INF, "from": null}
+	# the same list again: the same array, or one that begins with everything there has been. One
+	# or two lines are not enough to tell, because two gaps can look alike
+	var had: int = _run.next - _run.base
+	var again: bool = is_same(_run.from, lines) and lines.size() >= had
+	if not again and had >= 3 and lines.size() >= had:
+		again = true
+		for i in had:
+			again = again and lines[i].text == _run.lines[_run.base + i].text
+	_run.from = lines
+	if not again:
+		_run.base = _run.lines.size()
+		_run.next = _run.base
+	for i in range(_run.lines.size() - _run.base, lines.size()):
+		_run.lines.append(_run_line(lines[i]))
+	var stop: int = _run.lines.size()
+	var gap := -1
+	for i in range(_run.next, stop):
+		if _run.lines[i].gap and not lines[i - _run.base].get("pass", false):
+			gap = i
+			stop = i + 1
+			break
+	var from: float = _run.at
+	var start := _t
+	while _t - start < seconds:
+		_run.at = lerpf(from, stop, (_t - start) / seconds)
+		await _tick
+		if token != _run_token:
+			return -1
+	_run.at = float(stop)
+	_run.next = stop
+	if gap >= 0:
+		_run.lines[gap].lit = _t
+	if seconds <= 0.0:
+		_snap = true
+		_step_panel(0.0)
+	return gap - _run.base if gap >= 0 else -1
+
+
+## Every time you kept something from them, one after another: the panel opens on the whole list
+## (`lines` as in trace_run), goes back to the start of it, and each gap lights up and stays lit.
+## gap_lit is sent for each. `each` is how long one gets at most: all of them together never take
+## longer than GAPS_FOR. It closes by itself a little later, or as soon as something new comes.
+func gaps_light(each: float = 0.35, lines: Array = []) -> void:
+	var gaps: Array[int] = []
+	var all := []
+	for i in lines.size():
+		all.append(_run_line(lines[i]))
+		if all[i].gap:
+			gaps.append(i)
+	_run_end()
+	var token := _run_token
+	if gaps.is_empty():
+		return
+	_run = {"gaps": true, "lines": all, "base": 0, "next": all.size(), "at": 0.0, "until": INF, "from": null}
+	var one := minf(each, GAPS_FOR / (gaps.size() + 1))
+	if one <= 0.0:
+		_snap = true
+		_step_panel(0.0)
+	var start := _t
+	for n in gaps.size():
+		# the one that lights up is never at the edge of what can be seen
+		while _t - start < one * (n + 1):
+			var p := (_t - start) / one - 1.0
+			var here := float(gaps[clampi(int(floorf(p)), 0, gaps.size() - 1)])
+			var next := float(gaps[clampi(int(floorf(p)) + 1, 0, gaps.size() - 1)])
+			_run.at = lerpf(here, next, smoothstep(0.0, 1.0, fposmod(p, 1.0))) if p >= 0.0 else float(gaps[0])
+			await _tick
+			if token != _run_token:
+				return
+		_run.lines[gaps[n]].lit = _t
+		gap_lit.emit(n)
+		if token != _run_token:
+			return
+	_run.until = _t + 2.4
+	if one > 0.0:
+		await _wait(one)
+
+
+func _run_line(from: Dictionary) -> Dictionary:
+	return {"text": str(from.get("text", "")), "gap": bool(from.get("gap", false)), "lit": -1.0, "filled": "", "made": [], "words": PackedStringArray()}
+
+
+func _run_end() -> void:
+	_run_token += 1
+	if not _run.is_empty():
+		_run = {}
+		_run_view.queue_redraw()
+		_run_small.queue_redraw()
+
+
+## The gap that is lit and still has nothing in it, or -1.
+func _run_open_gap() -> int:
+	if _run.is_empty() or _run.gaps:
+		return -1
+	var last: int = _run.next - 1
+	return last if last >= 0 and _run.lines[last].lit >= 0.0 and _run.lines[last].filled.is_empty() else -1
+
+
+## How its lines are set: [font, size, line, width].
+func _run_style() -> Array:
+	if _layout == "classic":
+		return [_mono, 11, 15.0, TRACE_WIDTH - TRACE_PAD * 2.0]
+	if _run.gaps:
+		return [_serif, GAPS_SIZE, GAPS_LINE, _pin - 16.0]
+	return [_serif, PANEL_SIZE, PANEL_LINE, _ptext]
+
+
+## Opened on every gap at once, the panel is as tall as the list, up to most of the screen.
+func _run_view_height() -> float:
+	var style := _run_style()
+	var tall := 0.0
+	for line in _run.lines:
+		tall += _run_words(line, style).size() * GAPS_LINE
+	return minf(tall, (_hud.size.y - 150.0) if _corner else 300.0)
+
+
+func _run_words(line: Dictionary, style: Array) -> PackedStringArray:
+	var text: String = line.text if line.filled.is_empty() else line.filled
+	var made := [text, style[1], style[3]]
+	if line.made != made:                    # measured once, not every frame
+		line.made = made
+		line.words = _wrap(text, style[0], style[1], style[3], false).split("\n")
+	return line.words
+
+
+## The top of every line, before scrolling, and the end of the last one.
+func _run_tops() -> PackedFloat64Array:
+	var style := _run_style()
+	var tops := PackedFloat64Array([0.0])
+	for line in _run.lines:
+		tops.append(tops[-1] + _run_words(line, style).size() * style[2])
+	return tops
+
+
+func _run_scroll(tops: PackedFloat64Array, view: float) -> float:
+	var whole := int(_run.at)
+	var part: float = _run.at - whole
+	var at := lerpf(tops[mini(whole, tops.size() - 1)], tops[mini(whole + 1, tops.size() - 1)], part)
+	if _run.gaps:
+		# the one lighting up is a third of the way down
+		return clampf(at - view * 0.36, 0.0, maxf(0.0, tops[-1] - view))
+	return at - view                         # what has been read last is at the bottom, where the box opens
+
+
+func _run_top(index: int) -> float:
+	var tops := _run_tops()
+	return tops[index] - _run_scroll(tops, _log_view)
+
+
+func _draw_run(on: Control) -> void:
+	if _run.is_empty() or (on == _run_small) != (_layout == "classic"):
+		return
+	var style := _run_style()
+	var font: Font = style[0]
+	var tops := _run_tops()
+	var scroll := _run_scroll(tops, on.size.y)
+	var left := 0.0 if on == _run_small else 8.0
+	var drop: float = (style[2] - font.get_height(style[1])) * 0.5 + font.get_ascent(style[1])
+	# the light first, so that it is behind the words of the lines beside it
+	for words_now: bool in [false, true]:
+		for i in _run.lines.size():
+			var y := tops[i] - scroll
+			var h := tops[i + 1] - tops[i]
+			if y + h <= 0.0 or y >= on.size.y:
+				continue
+			var line: Dictionary = _run.lines[i]
+			var seen := clampf(1.0 + y / 14.0, 0.0, 1.0) * clampf(1.0 + (on.size.y - y - h) / 14.0, 0.0, 1.0)
+			var hole: bool = line.gap and line.filled.is_empty()
+			var lit: bool = hole and line.lit >= 0.0
+			var flash := clampf(1.0 - (_t - line.lit) / 0.45, 0.0, 1.0) if lit else 0.0
+			if not words_now:
+				if lit:
+					# nothing to read here, and now they can see that
+					var band := Rect2(0.0, y + 1.0, on.size.x, h - 2.0)
+					for ring in 3:
+						on.draw_rect(band.grow(2.0 + ring * 3.0), Color(COLD_GLOW, (0.07 + 0.12 * flash) * seen))
+					on.draw_rect(band, Color(COLD_GLOW.lerp(COLD, flash), (0.34 + 0.6 * flash) * seen))
+					on.draw_rect(Rect2(0.0, y + 1.0, 3.0, h - 2.0), Color(COLD, seen))
+				continue
+			var color := WIRE_DIM if hole else INK if line.gap else TRACE_TEXT
+			if lit:
+				color = VOID if flash > 0.3 else INK
+			elif _run.gaps:
+				color = Color(color, 0.72)
+			var words := _run_words(line, style)
+			for k in words.size():
+				var at := Vector2(left, y + k * style[2] + drop)
+				if _corner and not lit:
+					on.draw_string_outline(font, at, words[k], HORIZONTAL_ALIGNMENT_LEFT, -1, style[1], 6, Color(VOID, 0.9 * seen))
+				on.draw_string(font, at, words[k], HORIZONTAL_ALIGNMENT_LEFT, -1, style[1], Color(color, color.a * seen))
 
 
 # --- a free thought being taken
@@ -2349,6 +3172,7 @@ func _step_panel(delta: float) -> void:
 		return
 
 	_fit_panel()
+	var snapped := _snap
 	var ease_fast := 1.0 if _snap else 1.0 - exp(-delta * 13.0)
 	_snap = false
 	_panel_open = minf(1.0, _panel_open + delta / 0.8)
@@ -2357,6 +3181,7 @@ func _step_panel(delta: float) -> void:
 	for row in _log:
 		row.y = y if row.y < 0.0 else lerpf(row.y, y, ease_fast)
 		row.node.position.y = row.y - _log_scroll
+		row.node.visible = _run.is_empty()
 		row.y_to = y
 		y += row.h
 	var bottom := y
@@ -2369,7 +3194,9 @@ func _step_panel(delta: float) -> void:
 	if not asking and _inline_h < 0.5:
 		_inline_h = 0.0
 	var view := PANEL_LINE * _plines
-	if aside:
+	if _run.get("gaps", false):
+		view = _run_view_height()
+	elif aside:
 		view = PANEL_LINE * 2.0
 	elif asking:
 		view = maxf(PANEL_LINE * (2.0 if _corner else 3.0), view - _inline_full)
@@ -2380,6 +3207,10 @@ func _step_panel(delta: float) -> void:
 		if fits < view:
 			y = bottom                         # no room for the waiting cursor
 			view = fits
+	var solid := SOLID if _is_read(view, asking) else 0.0
+	if _solid != solid:
+		_solid = lerpf(_solid, solid, ease_fast) if absf(_solid - solid) > 0.004 else solid
+		_trace.queue_redraw()
 	_log_view = view if _log_view <= 0.0 and not _corner else lerpf(_log_view, view, ease_fast)
 	var shown := clampf((_log_view + _inline_h) / 20.0, 0.0, 1.0) if _corner else 1.0
 	_log_clip.modulate.a = shown
@@ -2400,20 +3231,34 @@ func _step_panel(delta: float) -> void:
 		_panel.position = Vector2(roundf((_hud.size.x - _pw) * 0.5), roundf(_hud.size.y - PANEL_BOTTOM - _panel_h + rise))
 	_panel.modulate.a = smoothstep(0.0, 1.0, _panel_open)
 	_log_clip.size = Vector2(_pin + 16.0, _log_view)
+	_trace_list.visible = _run.is_empty()
+	_run_small.visible = not _run.is_empty()
+	_run_view.size = _log_clip.size
+	_run_view.queue_redraw()
+	_run_small.queue_redraw()
 	_inline.position = Vector2(PANEL_PAD - 8.0, PANEL_HEAD + 6.0 + _log_view + 4.0)
 	_inline.size = Vector2(_pin + 16.0, maxf(0.0, _inline_h - 4.0))
 	_inline.visible = _inline_h > 1.0
 	_inline.modulate.a = smoothstep(0.2, 1.0, _inline_h / maxf(_inline_full, 1.0))
 	if _layout != "classic":
-		_classic_left.modulate.a = maxf(0.0, _classic_left.modulate.a - delta / 0.6)
+		_classic_left.modulate.a = 0.0 if snapped else maxf(0.0, _classic_left.modulate.a - delta / 0.6)
 
-	_step_rows(1.0 - exp(-delta * 7.0))
+	_step_rows(1.0 if snapped else 1.0 - exp(-delta * 7.0), snapped)
 	_step_head()
 	_step_taking()
 	_apply_view()
 	_panel.queue_redraw()
 	_log_clip.queue_redraw()
 	_inline.queue_redraw()
+
+
+## Are there words in the panel now? Folded to its header, or open with only the cursor in it, there are not.
+func _is_read(view: float, asking: bool) -> bool:
+	if not _run.is_empty():
+		return true
+	if _layout == "classic":
+		return not _trace_items.is_empty()
+	return asking or view > 0.0 and _log.any(func(r: Dictionary) -> bool: return not _corner or r.born >= _new_from)
 
 
 ## Opens the panel of "corner"; `all` shows what was there before as well as what is new.
@@ -2425,6 +3270,10 @@ func _wake_panel(all: bool) -> void:
 
 ## How tall the lines of "corner" may be now: as tall as what is new, or nothing at all.
 func _corner_view(full: float, bottom: float) -> float:
+	if not _run.is_empty():
+		_awake_until = _t
+		_new_from = _t
+		return full
 	var changing := not _spot.is_empty() or not _taking.is_empty() or (is_choosing() and _choice_titled) or not _question.is_empty()
 	for row in _log:
 		if not row.done:
@@ -2449,7 +3298,7 @@ func _corner_view(full: float, bottom: float) -> float:
 	return minf(PANEL_LINE, full)
 
 
-func _step_rows(ease_slow: float) -> void:
+func _step_rows(ease_slow: float, at_once := false) -> void:
 	if _t > _spot_until:
 		_spot_until = INF
 		_spot = {}
@@ -2482,7 +3331,7 @@ func _step_rows(ease_slow: float) -> void:
 		if row.kind == "other":
 			grow = 1.0
 		row.label.pivot_offset = Vector2(0.0, row.h)
-		row.label.scale = row.label.scale.lerp(Vector2.ONE * grow, ease_slow * 0.8)
+		row.label.scale = row.label.scale.lerp(Vector2.ONE * grow, 1.0 if at_once else ease_slow * 0.8)
 		row.note.modulate.a = clampf((_t - row.note_at) / 0.25, 0.0, 1.0)
 		var settled := clampf((_t - maxf(row.noted, row.note_at)) / 0.7, 0.0, 1.0)
 		row.note.label_settings.font_color = INK.lerp(VOICE_B if not row.hand.is_empty() else NEXT if row.kind == "other" else FLAG if row.mark == "flag" else WIRE_DIM, settled)
@@ -2541,7 +3390,7 @@ func _draw_panel() -> void:
 		# cold light round the box
 		for ring in 5:
 			_panel.draw_rect(Rect2(Vector2.ZERO, size).grow(2.0 + ring * 4.0), Color(COLD_GLOW, 0.055 * live))
-	_panel.draw_rect(Rect2(Vector2.ZERO, size), Color(VOID, (0.5 if _corner else 0.8) * lerpf(0.75, 1.0, quiet)))
+	_panel.draw_rect(Rect2(Vector2.ZERO, size), Color(VOID, maxf(_solid, (0.5 if _corner else 0.8) * lerpf(0.75, 1.0, quiet))))
 	var edge := Color(WIRE_DIM, 0.6 * quiet).lerp(COLD, 0.85 * live)
 	var other := 1.0 - smoothstep(3.5, 5.5, _t - _other_at)
 	if other > 0.0:
@@ -2563,6 +3412,8 @@ func _draw_panel() -> void:
 
 
 func _draw_log() -> void:
+	if not _run.is_empty():
+		return
 	var width := _log_clip.size.x
 	var clear := Color(COLD_GLOW, 0.0)
 	# they read upwards from your newest thought
@@ -2623,23 +3474,41 @@ func _draw_caret(row: Dictionary, chars: int, color: Color) -> void:
 
 func _fill_inline(says: PackedStringArray, missing: Array) -> void:
 	_inline_from = [says, missing]
+	var words: bool = _form.get("words", false)
 	var y := 2.0
-	# narrow: what each one is goes above it, as in the classic choice, not beside it
-	var top := 15.0 if _corner else 0.0
 	for i in 3:
+		var none: bool = i in _form.get("none", [])
+		var empty: bool = i in _form.get("empty", [])
 		var gone := i in missing
+		var key := _inline_keys[i]
 		var say := _inline_says[i]
-		say.text = "" if gone else "keep it under" if i == 2 else _wrap_inline(says[i])
+		var tag := _inline_tags[i]
+		for part: Control in [key, say, tag]:
+			part.visible = not none
+		_inline_buttons[i].visible = not gone and not none
+		_inline_buttons[i].disabled = empty
+		_inline_buttons[i].mouse_default_cursor_shape = Control.CURSOR_ARROW if empty else Control.CURSOR_POINTING_HAND
+		_inline_rules[i].visible = gone and not none
+		if none:
+			continue
+		var named := i == 2 and words                 # key 3 with its name over what you would hide
+		say.text = "" if gone or empty else _key_name if i == 2 and not words else _wrap_inline(says[i])
+		tag.text = "" if empty else _key_name if named else ["think it", "think something smaller", "leaves a gap"][i]
+		tag.label_settings.font_size = NAME_SIZE if named else 11
+		tag.label_settings.font_color = _key_color(INK) if named else WIRE_DIM
+		key.label_settings.font_size = BOX_KEY if _form.get("box", false) else 12
+		if i == 2:
+			say.label_settings.font_color = _key_color(Color(WIRE, 0.85))
+		# narrow: what each one is goes above it, as in the classic choice, not beside it
+		var top := 0.0 if not _corner else 22.0 if named else 15.0
 		var h := maxf(1.0, say.text.count("\n") + 1.0) * PANEL_LINE + 2.0 + top
-		_inline_buttons[i].visible = not gone
 		_inline_buttons[i].position = Vector2(0, y)
 		_inline_buttons[i].size = Vector2(_pin + 16.0, h)
-		_inline_keys[i].position = Vector2(8, y + (5.0 if _corner else 9.0))
+		key.position = Vector2(8, y + (5.0 if _corner else 9.0) - (2.0 if _form.get("box", false) else 0.0))
 		say.position = Vector2(34, y + 2.0 + top)
-		_inline_tags[i].horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if _corner else HORIZONTAL_ALIGNMENT_RIGHT
-		_inline_tags[i].position = Vector2(34, y + 3.0) if _corner else Vector2(8.0 + _pin - _pnote, y + 11.0)
-		_inline_tags[i].size.x = _pnote
-		_inline_rules[i].visible = gone
+		tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if _corner else HORIZONTAL_ALIGNMENT_RIGHT
+		tag.position = Vector2(34, y + 3.0) if _corner else Vector2(8.0 + _pin - _pnote, y + (8.0 if named else 11.0))
+		tag.size.x = _pnote
 		_inline_rules[i].position = Vector2(34, y + 18.0 + top)
 		_inline_rules[i].size = Vector2(_ptext - 34.0, 1)
 		y += h + 3.0
@@ -2651,6 +3520,12 @@ func _wrap_inline(text: String) -> String:
 
 
 func _draw_inline() -> void:
+	for i in 3:
+		var flash := _blink_flash(i)
+		if flash > 0.0:
+			_inline.draw_rect(Rect2(_inline_buttons[i].position, _inline_buttons[i].size), Color(_blink_color(i), 0.45 * flash))
+	if not _form.get("timed", true):
+		return
 	var y := _inline.size.y - 3.0
 	_inline.draw_rect(Rect2(0, y, _inline.size.x, 1), Color(WIRE, 0.14))
 	if is_choosing():
@@ -2698,16 +3573,86 @@ func say_back(text: String, linger: float = 4.0) -> bool:
 	return true
 
 
+## The box with three keys, with what would be hidden written beside key 3. `rows` holds three
+## things: words; "" for a row with its number and nothing beside it; or null for no row at all.
+## Only words can be picked. Time up is key 3; limit = 0 is no limit, and no bar. -1 if cancelled.
+func box(rows: Array, limit: float = 18.0) -> int:
+	return await _ask_box(rows, limit, {})
+
+
+## The box that lets only key 1 through. Key 3, or `idle` seconds without a key: the row blinks
+## once, `refused` is called, and the box stays open. True when key 1 has been pressed, false if a
+## cut, reset() or another choice took the box away.
+func box_until_said(rows: Array, idle: float, refused: Callable) -> bool:
+	return await _ask_box(rows, 0.0, {"stay": true, "idle": idle, "refused": refused}) == 0
+
+
+func _ask_box(rows: Array, limit: float, form: Dictionary) -> int:
+	var says := PackedStringArray()
+	var none := []
+	var empty := []
+	for i in 3:
+		var what: Variant = rows[i] if i < rows.size() else null
+		says.append("" if what == null else str(what))
+		if what == null:
+			none.append(i)
+		elif says[i].is_empty():
+			empty.append(i)
+	var late := 2
+	while late > 0 and (late in none or late in empty):
+		late -= 1
+	form.merge({"box": true, "words": true, "none": none, "empty": empty, "timed": limit > 0.0})
+	return await _ask("A THOUGHT IS FORMING", says, true, [], limit, late, false, 0.0, form)
+
+
+## What key 3 is called, from now on and through every cut: "next door", in its yellow, together
+## with what stands beside it; or "keep it under", as at the start. reset() goes back to that.
+func third_key(what: String) -> void:
+	_key_name = KEEP if what.is_empty() else what
+
+
+func _key_color(plain: Color) -> Color:
+	return plain if _key_name == KEEP else NEXT
+
+
+## While this is on, the box of reply() opens as low as it can, so that it is not on something you
+## have in front of you to read. For the boxes that open after it; off again with false, or a cut.
+func reply_low(on: bool) -> void:
+	_reply_low = on
+
+
+## What you say back to next door: one to three lines, all of them yellow, no wrong ones. Small and
+## low on the left, and you can go on walking. Without a limit it waits for ever; with one, the
+## first line is said for you. It then stands with what was said. -1 if cancelled.
+func reply(rows: Array, limit: float = 0.0) -> int:
+	var says := PackedStringArray(rows)
+	if says.is_empty():
+		return -1
+	var n := await _ask("", says, false, [], limit, 0, true, 0.0, {"tell": true})
+	if n >= 0:
+		_push_door(says[n], true, true)
+		_door_read = maxf(_door_read, _t + 1.0)
+		_door_until = maxf(_door_until, _t + 3.0)
+	return n
+
+
 ## titled: rows carry the headings of choose(), and the third is set quietly.
-func _ask(header: String, says: PackedStringArray, titled: bool, missing: Array, seconds: float, too_late: int, small := false, drain := 0.0) -> int:
+## form: "none" and "empty" are rows that are not there and rows with only a number, "words" puts
+## the hidden thought itself on the third row, "tell" is a reply(), "stay", "idle" and "refused"
+## are box_until_said().
+func _ask(header: String, says: PackedStringArray, titled: bool, missing: Array, seconds: float, too_late: int, small := false, drain := 0.0, form := {}) -> int:
 	cancel_choice()
+	form.merge({"none": [], "empty": [], "timed": seconds > 0.0 or titled})
+	_form = form
+	_blinks.fill(-100.0)
 	_choice_small = small
-	_choice_width = REPLY_WIDTH if small else CHOICE_WIDTH
+	_choice_low = REPLY_LOW if small and _reply_low else 0.0
+	_choice_width = TELL_WIDTH if form.has("tell") else REPLY_WIDTH if small else CHOICE_WIDTH
 	_place_choice(_choice_aside())
-	_choice_panel.add_theme_stylebox_override("panel", _box(Color(VOID, 0.55 if small else 0.9), Color(WIRE_DIM, 0.45 if small else 0.7), 10 if small else 14, 9 if small else 13))
+	_choice_panel.add_theme_stylebox_override("panel", _box(Color(VOID, SOLID), Color(WIRE_DIM, 0.45 if small else 0.7), 10 if small else 14, 9 if small else 13))
 	# deaf to the mouse: a click is still a click in the world
 	_choice_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE if small else Control.MOUSE_FILTER_STOP
-	var mine := {"answer": null, "missing": missing.duplicate(), "count": says.size()}
+	var mine := {"answer": null, "missing": missing + form.none + form.empty, "count": says.size(), "knocked": false, "quiet": _t}
 	_choice = mine
 	# lost thoughts are only seen to be lost after `drain` seconds; they can never be picked
 	var gone_now: Array = [] if drain > 0.0 else missing
@@ -2719,9 +3664,9 @@ func _ask(header: String, says: PackedStringArray, titled: bool, missing: Array,
 	for i in maxi(says.size(), _choice_rows.size()):
 		if i >= _choice_rows.size():
 			_choice_list.add_child(_choice_row(i, ""))
-		_choice_rows[i].visible = i < says.size()
+		_choice_rows[i].visible = i < says.size() and not i in form.none
 		_choice_buttons[i].mouse_filter = Control.MOUSE_FILTER_IGNORE if small else Control.MOUSE_FILTER_STOP
-		if i >= says.size():
+		if i >= says.size() or i in form.none:
 			continue
 		numbers.append(str(i + 1))
 		var gone := i in gone_now
@@ -2729,17 +3674,31 @@ func _ask(header: String, says: PackedStringArray, titled: bool, missing: Array,
 		if titled:
 			_inline_says[i].self_modulate.a = 1.0
 		var style := _quiet_style if titled and i == 2 else _say_style
+		if form.has("tell"):
+			style = _label_style(_serif_italic, SAY_SIZE, NEXT)
+		elif titled and i == 2 and (form.has("words") or _key_name != KEEP):
+			style = _label_style(_serif_italic, SAY_SIZE if form.has("words") else 21, _key_color(Color(WIRE, 0.85)))
+		var empty: bool = i in form.empty
+		_choice_buttons[i].disabled = empty
+		_choice_buttons[i].mouse_default_cursor_shape = Control.CURSOR_ARROW if empty else Control.CURSOR_POINTING_HAND
+		_choice_keys[i].label_settings.font_size = BOX_KEY if form.has("box") else 12
 		_choice_says[i].label_settings = style
 		_choice_says[i].text = "" if gone else _wrap(says[i], style.font, style.font_size, _choice_width - 82.0, false)
 		_choice_rules[i].visible = gone
 		_choice_buttons[i].visible = not gone
-		_choice_whats[i].visible = titled
+		_choice_whats[i].visible = titled and not empty
+		if titled and i == 2:
+			var named: bool = form.has("words") or _key_name != KEEP
+			_choice_whats[i].text = _key_name if named else "KEEP IT UNDER THE WORDS"
+			_choice_whats[i].label_settings.font_size = NAME_SIZE if named else 11
+			_choice_whats[i].label_settings.font_color = _key_color(INK) if named else WIRE_DIM
 		# without a heading, the number sits level with the line itself
-		_choice_keys[i].custom_minimum_size.y = 0.0 if titled else style.font.get_height(style.font_size)
+		_choice_keys[i].custom_minimum_size.y = 48.0 if empty else 0.0 if titled else style.font.get_height(style.font_size)
+		_choice_keys[i].vertical_alignment = VERTICAL_ALIGNMENT_TOP if empty else VERTICAL_ALIGNMENT_CENTER
 	_choice_numbers.text = " · ".join(numbers)
 	_choice_header.get_parent().visible = not small or not header.is_empty()
 	for part in _choice_timer:
-		part.visible = seconds > 0.0 or titled
+		part.visible = form.timed
 	_choice_titled = titled
 	if titled:
 		_fill_inline(says, gone_now)
@@ -2747,6 +3706,12 @@ func _ask(header: String, says: PackedStringArray, titled: bool, missing: Array,
 	_choice_bar.anchor_right = 1.0
 	_inline_left = 1.0
 	_choice_panel.visible = true
+	_apply_view()                            # again: now there is a box to make room for
+	if small and _under_label.modulate.a > 0.0:
+		var x := _under_beside(_under_label.offset_left)
+		_under_label.offset_left = x
+		_under_label.offset_right = x
+	_step_middle()
 	_kill_tween(_choice_panel)
 	var tw := _choice_panel.create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_choice_panel.set_meta("tw", tw)
@@ -2755,6 +3720,9 @@ func _ask(header: String, says: PackedStringArray, titled: bool, missing: Array,
 	for side: String in ["offset_top", "offset_bottom"]:
 		_choice_panel.set(side, -48.0)
 		tw.tween_property(_choice_panel, side, -58.0, 0.3)
+	if small and not _place_on and not _door_lines.is_empty():
+		_choice_root.modulate.a = 0.0        # until those have moved up, see _step_door()
+	_make_room()
 
 	var start := _t
 	var draining := {}
@@ -2769,7 +3737,16 @@ func _ask(header: String, says: PackedStringArray, titled: bool, missing: Array,
 				_end_drain(draining)
 				_empty_rows(says, missing)
 				drain = 0.0
-		if seconds > 0.0 or titled:
+		if form.has("stay") and (mine.knocked or (form.idle > 0.0 and _t - mine.quiet >= form.idle)):
+			if not mine.knocked:
+				_blink_row(2)
+			mine.knocked = false
+			mine.quiet = _t
+			if form.refused.is_valid():
+				form.refused.call()
+			if mine.answer != null:
+				break
+		if form.timed:
 			var left := 1.0 - (_t - start) / maxf(seconds, 0.001)
 			_choice_bar.anchor_right = clampf(left, 0.0, 1.0)
 			_inline_left = _choice_bar.anchor_right
@@ -2834,8 +3811,58 @@ func _draw_drain(layer: Control, label: Label, state: Dictionary) -> void:
 
 
 func pick(index: int) -> void:
-	if is_choosing() and index >= 0 and index < _choice.count and not index in _choice.missing:
+	if not is_choosing() or index < 0 or index >= _choice.count:
+		return
+	if index in _choice.missing:
+		if index in _form.empty:
+			_blink_row(index)                # heard, and there is nothing there
+	elif _form.has("stay") and index != 0:
+		if _t - _blinks[index] >= BLINK_FOR:     # one refusal at a time
+			_choice.knocked = true
+			_blink_row(index)
+	else:
 		_answer(index)
+
+
+## A key that was heard and did nothing. The row lights up under the finger and shakes its head,
+## is dark for a moment, and is there again as it was.
+func _blink_row(index: int) -> void:
+	_blinks[index] = _t
+	_blinking = true
+
+
+func _blink_flash(index: int) -> float:
+	return clampf(1.0 - (_t - _blinks[index]) / 0.3, 0.0, 1.0)
+
+
+func _blink_color(index: int) -> Color:
+	return NEXT if index == 2 and _key_name != KEEP else WIRE
+
+
+func _step_blink() -> void:
+	if not _blinking:
+		return
+	_blinking = false
+	for i in 3:
+		var age := _t - _blinks[i]
+		_blinking = _blinking or age < BLINK_FOR
+		var seen := 1.0 if age < 0.2 or age >= BLINK_FOR else 0.0 if age < 0.42 else clampf((age - 0.42) / 0.2, 0.0, 1.0)
+		var x := 9.0 * sin(age * 42.0) * exp(-age * 10.0) if age < 0.4 else 0.0
+		for part: Control in [_inline_keys[i], _inline_says[i], _inline_tags[i]]:
+			part.modulate.a = seen
+		_inline_keys[i].position.x = 8.0 + x
+		_inline_says[i].position.x = 34.0 + x
+		if _corner:
+			_inline_tags[i].position.x = 34.0 + x
+		_choice_rows[i].position.x = x
+		_choice_rows[i].get_child(1).modulate.a = seen
+		_choice_rows[i].queue_redraw()
+
+
+func _draw_choice_row(index: int) -> void:
+	var flash := _blink_flash(index) if index < 3 else 0.0
+	if flash > 0.0:
+		_choice_rows[index].draw_rect(Rect2(Vector2.ZERO, _choice_rows[index].size), Color(_blink_color(index), 0.45 * flash))
 
 
 func cancel_choice() -> void:
@@ -2879,6 +3906,22 @@ func prompt(text: String) -> void:
 
 func set_status(text: String) -> void:
 	_status.text = text
+
+
+func _boxed() -> bool:
+	return _choice_panel.visible and _choice_root.visible and not _choice_small
+
+
+## What you say out loud, and a box outside the panel, stand where the prompt is. A free thought
+## makes room for that box, and for a small one that had to go above it.
+func _step_middle() -> void:
+	var boxed := _boxed()
+	_prompt.visible = _aloud.modulate.a <= 0.02 and _taking.is_empty() and not boxed and not (is_choosing() and _choice_titled and _layout == "one")
+	var low := _hud.size.y * WORD_AT + _word_label.get_minimum_size().y * 0.5
+	var top := _choice_rect().position.y if boxed else INF
+	if _under_label.modulate.a > 0.0:
+		top = minf(top, _under_rect().position.y)
+	_free.position.y = minf(0.0, top - 14.0 - low)
 
 
 ## A small ring round the centre dot that fills while something is held. 0 hides it.
@@ -2984,6 +4027,132 @@ func _glow_dot(at: Vector2, strength: float, color: Color) -> void:
 		_slots.draw_circle(at, 6.0 + ring * 3.0, Color(color, 0.11 * strength), true, -1.0, true)
 
 
+## A cut. In this one frame every word, box, hint, prompt and line of the log is gone, whatever was
+## fading or typing is over, and the picture is "black", "white" or "" (neither). The trace stays,
+## at rest, unless set_chrome(false, 0.0) is called with it. So do third_key(), the flags, the
+## status line and neighbour_at(). Whatever was being waited for returns.
+func cut(to: String) -> void:
+	_cuts += 1
+	_let_go(_waits)
+	_word_token += 1
+	_under_token += 1
+	_echo_token += 1
+	_overheard_token += 1
+	_overheard_free_at = 0.0
+	_spoken_token += 1
+	_spoken_until = 0.0
+	_aloud_token += 1
+	_aloud_path = Rect2()
+	_page_token += 1
+	_question = ""
+	_pull_text = ""
+	_hush = 0.0
+	_other_at = -100.0
+	_flags_at = -100.0
+	_slots_changed = -100.0
+	cancel_choice()
+	_clear_door()
+	_black_card_end()
+	_run_end()
+	_reply_low = false
+	keep_clear(Rect2())
+	hold(0.0)
+	for part: CanvasItem in [_choice_panel, _thought, _ghost, _under_label, _aloud, _pull_label, _spoken, _hint, _prompt, _page, _reader]:
+		_set_alpha(part, 0.0)
+	for part: CanvasItem in [_choice_panel, _page, _reader, _pull_halo]:
+		part.visible = false
+	for line in _echo_root.get_children() + _overheard.get_children():
+		_discard(line)
+	_reader_clear()
+	camera_label("")
+	set_glitch(0.0)
+	_place_lit = 1.0
+	_door_over = 0.0
+	_choice_root.modulate.a = 1.0
+	_inline_h = 0.0
+	if to != "black":
+		over_black(false)
+	_set_alpha(_black, 1.0 if to == "black" else 0.0)
+	_black.visible = to == "black"
+	_set_alpha(_white, 1.0 if to == "white" else 0.0)
+	_white.visible = to == "white"
+	_settle_trace()
+
+
+## The trace as it will be when everything that is happening to it has happened.
+func _settle_trace() -> void:
+	clear_operator()
+	_drop_leak()
+	_spot = {}
+	_spot_until = INF
+	_look = {}
+	_word_row = {}
+	_was_captured = _captured()
+	for taking in _taking:
+		_discard(taking.label)
+	_taking.clear()
+	for row in _log:
+		row.token += 1
+		if row.rewriting:
+			row.rewriting = false
+			row.label.text = _wrap_line(row, row.raw)
+			_measure(row)
+		row.rewrite_from = -100.0
+		row.rewrite_for = 0.0
+		row.pending = false
+		row.done = true
+		row.label.visible_characters = -1
+		row.note.visible_characters = -1
+		row.note_at = -100.0
+		row.noted = -100.0
+		for part in row.node.get_children():
+			if part.has_meta("ghost"):
+				_discard(part)
+	for item in _trace_items:
+		item.token += 1
+		if not item.to.is_empty():
+			item.text.text = item.to
+		item.text.visible_characters = -1
+		item.note.visible_characters = -1
+		_set_alpha(item.root, 1.0)
+		if item.root.has_meta("slide"):
+			item.root.get_meta("slide").kill()
+			item.root.add_theme_constant_override("margin_left", 0)
+	if _watch_tween:
+		_watch_tween.kill()
+		_watch_tween = null
+		_apply_watch(_watch_to)
+	_set_alpha(_trace, 1.0 if _trace_shown else 0.0)
+	_trace.offset_left = -TRACE_WIDTH - EDGE
+	_trace.offset_right = -EDGE
+	_set_alpha(_chrome, 1.0 if _chrome_on else 0.0)
+	_set_alpha(_dot, 1.0 if _chrome_on else 0.0)
+	_dot.self_modulate.a = 1.0
+	_set_alpha(_slots, 1.0 if _slots_total > 0 else 0.0)
+	_slots.queue_redraw()
+	_one.modulate.a = 1.0
+	_where.modulate.a = 0.0 if _where_name.is_empty() else 1.0
+	_where_both = 1.0 if _where_name == "both" else 0.0
+	_panel_open = 1.0 if _trace_shown else 0.0
+	_awake_until = 0.0
+	_snap = true
+	_step_panel(0.0)
+	_snap = false
+	_step_flags()
+	_step_where(0.0)
+	_apply_view()
+
+
+## Next door's words and yours stand in front of the black, and nothing else does. For what is
+## said in the dark between two pictures. cut("") and cut("white") end it.
+func over_black(on: bool) -> void:
+	_over = on
+	for part: CanvasItem in [_door, _free, _under_label, _aloud]:
+		part.z_index = 1 if on else 0
+	_was_captured = _captured()
+	_apply_view()
+
+
 func fade_black(to: float, seconds: float = 1.0) -> void:
 	_fade_overlay(_black, to, seconds)
 
@@ -3013,7 +4182,11 @@ func show_card(eyebrow: String, title: String, body: String, button: String, lin
 	_card_token += 1
 	_card_button.mouse_filter = Control.MOUSE_FILTER_STOP
 	_card_button.focus_mode = Control.FOCUS_ALL
-	_fill_card(eyebrow, title, body, button, lines)
+	if _first_card.is_empty():
+		_first_card = {"eyebrow": eyebrow, "title": title, "body": body, "lines": lines}
+	_fill_card(eyebrow, title, body, button, lines, _credit if _credit_next else "")
+	_credit_next = false
+	_card_lights(true)
 
 	_card.visible = true
 	_card.modulate.a = 0.0
@@ -3045,7 +4218,8 @@ func end_card(eyebrow: String, title: String, body: String = "", button: String 
 		_card_closed.emit()
 	_card_token += 1
 	var token := _card_token
-	_fill_card(eyebrow, title, body, button, lines)
+	_fill_card(eyebrow, title, body, button, lines, _credit)
+	_card_lights(true)
 	_card_button.release_focus()
 	_card_button.focus_mode = Control.FOCUS_NONE
 	_card_button.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -3056,10 +4230,10 @@ func end_card(eyebrow: String, title: String, body: String = "", button: String 
 	_fade(_card, 1.0, 2.5)
 	_fade(_card_eyebrow, 1.0, 1.8, false, 2.5)
 	_fade(_card_title, 1.0, 2.6, false, 4.6)
-	await _wait(7.4)
+	await _wait(7.4, true)
 	if token != _card_token or again_after < 0.0:
 		return
-	await _wait(again_after)
+	await _wait(again_after, true)
 	if token != _card_token:
 		return
 	_card_open = true
@@ -3071,7 +4245,86 @@ func end_card(eyebrow: String, title: String, body: String = "", button: String 
 	await _card_closed
 
 
-func _fill_card(eyebrow: String, title: String, body: String, button: String, lines: PackedStringArray) -> void:
+## The line of thanks on the first title card, under the list of keys, in the smallest and dimmest
+## letters there. Call it just before show_card(); it goes with that card and is on no other.
+func title_credit(text: String) -> void:
+	_credit = text
+	_credit_next = not text.is_empty()
+
+
+## The very end: the title and nothing else, exactly where it stood at the start, all there 0.6 s
+## after the call. After `again_after` seconds the button too; never when that is below 0, and
+## then this returns when the title is there. Otherwise it returns when the button is pressed.
+## The rest is only for its place: what the first show_card() was given. Without it the HUD uses
+## what it saw itself, but after a jump there was no first card.
+func end_title(title: String, button: String, again_after: float = 15.0,
+		eyebrow: String = "", body: String = "", lines: PackedStringArray = PackedStringArray()) -> void:
+	if _card_open:
+		_card_open = false
+		_card_closed.emit()
+	_card_token += 1
+	var token := _card_token
+	if eyebrow.is_empty() and body.is_empty() and lines.is_empty() and not _first_card.is_empty():
+		eyebrow = _first_card.eyebrow
+		body = _first_card.body
+		lines = _first_card.lines
+	_fill_card(eyebrow, title, body, button, lines, _credit)
+	_card_lights(false)
+	_card_button.release_focus()
+	_card_button.focus_mode = Control.FOCUS_NONE
+	_card_button.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for part: Control in _card_box.get_children():
+		_set_alpha(part, 0.0)
+	_card.visible = true
+	_set_alpha(_card, 1.0)
+	_fade(_card_title, 1.0, TITLE_UP)
+	await _wait(TITLE_UP, true)
+	if token != _card_token or again_after < 0.0:
+		return
+	await _wait(maxf(again_after - TITLE_UP, 0.0), true)
+	if token != _card_token:
+		return
+	_card_open = true
+	_card_button.mouse_filter = Control.MOUSE_FILTER_STOP
+	_card_button.focus_mode = Control.FOCUS_ALL
+	_fade(_card_button.get_parent(), 1.0, 1.6)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_card_button.grab_focus()
+	await _card_closed
+
+
+## The light on the title card, off to the right.
+func _card_lights(on: bool) -> void:
+	for light: Control in _card.get_meta("lights"):
+		light.visible = on
+
+
+## One line by itself in the middle of a black screen, in the letters of the title. There at once,
+## and gone at once after `seconds`; what is under it is whatever was there, so call fade_black()
+## first if that should be black too. A cut or reset() ends it.
+func black_card(text: String, seconds: float) -> void:
+	_black_token += 1
+	var token := _black_token
+	var size := 128
+	while size > 40 and _serif_title.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > _hud.size.x * 0.8:
+		size -= 2
+	_black_label.label_settings.font_size = size
+	_black_label.text = text
+	_black_card.visible = true
+	var end := _t + seconds
+	while _t < end:
+		await _tick
+		if token != _black_token:
+			return
+	_black_card_end()
+
+
+func _black_card_end() -> void:
+	_black_token += 1
+	_black_card.visible = false
+
+
+func _fill_card(eyebrow: String, title: String, body: String, button: String, lines: PackedStringArray, credit := "") -> void:
 	var margin := clampf(_hud.size.x * 0.09, 24.0, 140.0)
 	_card_box.offset_left = margin
 	_card_box.offset_right = margin
@@ -3093,6 +4346,8 @@ func _fill_card(eyebrow: String, title: String, body: String, button: String, li
 	_card_eyebrow.visible = not eyebrow.is_empty()
 	_card_body.visible = not body.is_empty()
 	_card_lines.get_parent().visible = not lines.is_empty()
+	_card_credit.text = credit
+	_card_credit.visible = not credit.is_empty()
 
 
 func _focus_card_button() -> void:
@@ -3188,8 +4443,25 @@ func _scrambled(from: String, to: String, p: float) -> String:
 	return out
 
 
-func _wait(seconds: float) -> void:
-	await get_tree().create_timer(seconds, false).timeout
+## Over sooner if there is a cut or a reset(); a card only goes with a reset().
+func _wait(seconds: float, for_card := false) -> void:
+	var timer := get_tree().create_timer(seconds, false)
+	var waits := _card_waits if for_card else _waits
+	waits.append(timer)
+	await timer.timeout
+	waits.erase(timer)
+
+
+## What was being waited for returns at the next frame, not in the middle of whoever is cutting.
+func _let_go(waits: Array[SceneTreeTimer]) -> void:
+	_let_go_now.append_array(waits)
+	waits.clear()
+
+
+## Gone from this frame on. Freeing alone can leave it there for one more.
+func _discard(node: CanvasItem) -> void:
+	node.hide()
+	node.queue_free()
 
 
 func _on_screen(node: Variant) -> bool:
@@ -3436,6 +4708,13 @@ func _build_trace() -> void:
 	_trace_list.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_trace_list.add_theme_constant_override("separation", 6)
 	gap.add_child(_trace_list)
+	_run_small = Control.new()
+	_run_small.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_run_small.clip_contents = true
+	_run_small.custom_minimum_size.y = 300.0
+	_run_small.visible = false
+	_run_small.draw.connect(_draw_run.bind(_run_small))
+	gap.add_child(_run_small)
 
 
 func _build_slots() -> void:
@@ -3504,6 +4783,13 @@ func _build_door() -> void:
 	_door.draw.connect(_draw_door)
 	_hud.add_child(_door)
 	_anchor(_door, 0.0, 1.0, 0.0, 1.0)
+	_door_halo = _loose_halo(_door)
+	_door_halo_old = _loose_halo(_door)
+	_door_halo_old.visible = false
+	_call_label = _label(_serif, ALOUD_SIZE, NEXT, 12)
+	_call_label.label_settings.outline_color.a = 0.85
+	_call_label.modulate.a = 0.0
+	_door.add_child(_call_label)
 
 
 func _build_where() -> void:
@@ -3519,7 +4805,7 @@ func _build_where() -> void:
 
 func _build_choice() -> void:
 	_choice_panel = PanelContainer.new()
-	_choice_panel.add_theme_stylebox_override("panel", _box(Color(VOID, 0.9), Color(WIRE_DIM, 0.7), 14, 13))
+	_choice_panel.add_theme_stylebox_override("panel", _box(Color(VOID, SOLID), Color(WIRE_DIM, 0.7), 14, 13))
 	_choice_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_choice_root = _add_full(_hud, Control.new())
 	_choice_root.add_child(_choice_panel)
@@ -3568,6 +4854,7 @@ func _build_choice() -> void:
 func _choice_row(index: int, what: String) -> Control:
 	var row := MarginContainer.new()          # stacks the button and its text on top of each other
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.draw.connect(_draw_choice_row.bind(index))
 	_choice_rows.append(row)
 	var button := Button.new()
 	button.focus_mode = Control.FOCUS_NONE    # Space belongs to the game while a choice is open
@@ -3575,6 +4862,7 @@ func _choice_row(index: int, what: String) -> Control:
 	button.add_theme_stylebox_override("normal", _box(Color(WIRE, 0.05), Color.TRANSPARENT, 0, 0))
 	button.add_theme_stylebox_override("hover", _box(Color(WIRE, 0.08), WIRE, 0, 0))
 	button.add_theme_stylebox_override("pressed", _box(Color(WIRE, 0.18), WIRE, 0, 0))
+	button.add_theme_stylebox_override("disabled", _box(Color(WIRE, 0.05), Color.TRANSPARENT, 0, 0))
 	button.pressed.connect(pick.bind(index))
 	row.add_child(button)
 	_choice_buttons.append(button)
@@ -3653,6 +4941,10 @@ func _build_panel() -> void:
 	_log_clip.position = Vector2(PANEL_PAD - 8.0, PANEL_HEAD + 6.0)
 	_log_clip.draw.connect(_draw_log)
 	_panel.add_child(_log_clip)
+	_run_view = Control.new()
+	_run_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_run_view.draw.connect(_draw_run.bind(_run_view))
+	_log_clip.add_child(_run_view)
 	_taking_root = _add_full(_one, Control.new())
 	_taking_root.draw.connect(_draw_taking)
 
@@ -3669,6 +4961,7 @@ func _build_panel() -> void:
 		button.add_theme_stylebox_override("normal", _box(Color(WIRE, 0.06), Color.TRANSPARENT, 0, 0))
 		button.add_theme_stylebox_override("hover", _box(Color(WIRE, 0.1), WIRE, 0, 0))
 		button.add_theme_stylebox_override("pressed", _box(Color(WIRE, 0.2), WIRE, 0, 0))
+		button.add_theme_stylebox_override("disabled", _box(Color(WIRE, 0.06), Color.TRANSPARENT, 0, 0))
 		button.pressed.connect(pick.bind(i))
 		_inline.add_child(button)
 		_inline_buttons.append(button)
@@ -3754,9 +5047,21 @@ func _card_column(card: Control) -> VBoxContainer:
 	return box
 
 
+func _build_black_card() -> void:
+	_black_card = _add_full(self, Control.new())
+	_black_card.z_index = 2                   # over_black() words are at 1
+	_add_full(_black_card, _overlay(Color.BLACK))
+	_black_label = _label(_serif_title, 128, INK)
+	_black_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_black_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_add_full(_black_card, _black_label)
+	_black_card.visible = false
+
+
 func _build_card() -> void:
 	_card = _card_shell(0.985)
 	_card.mouse_filter = Control.MOUSE_FILTER_STOP
+	_card.z_index = 3
 
 	# the first light, off to the right, breathing
 	var glow := _shader_rect(GLOW_SHADER)
@@ -3771,6 +5076,7 @@ func _build_card() -> void:
 	point.set_color(point.get_point_count() - 1, Color(WIRE, 0.0))
 	var light := _glow_rect(point, 28.0)
 	_card.add_child(light)
+	_card.set_meta("lights", [glow, light])
 	var breathe := light.create_tween().set_loops().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	breathe.tween_property(light, "modulate:a", 0.25, 2.25)
 	breathe.tween_property(light, "modulate:a", 1.0, 2.25)
@@ -3790,6 +5096,8 @@ func _build_card() -> void:
 	_card_lines = _label(_mono, 13, WIRE_DIM.lerp(WIRE, 0.3))
 	_card_lines.label_settings.line_spacing = 6.0
 	lines_pad.add_child(_card_lines)
+	_card_credit = _label(_mono, 12, WIRE_DIM)
+	_card_box.add_child(_card_credit)
 
 	var button_pad := MarginContainer.new()
 	button_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -3839,6 +5147,7 @@ func _place_light(rect: Control, radius: float) -> void:
 
 func _build_paused() -> void:
 	_paused = _card_shell(0.78)
+	_paused.z_index = 4
 	var box := _card_column(_paused)
 	box.offset_left = 115
 	box.offset_right = 115

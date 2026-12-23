@@ -1,14 +1,16 @@
 extends Node
 ## Checkpoint 0413 and the first minutes of 0414: the staging.
 ##
-## The words are NOT in this file. They are in res://story/0413_script.txt and
-## res://story/0413_part2_DRAFT.txt, one numbered beat per line. This file says what happens in what order and when each
-## numbered beat plays, e.g. `await under("1.5")`.
+## The words are NOT in this file. They are in the files of SCRIPT_PATHS, one numbered beat per line. This file says
+## what happens in what order and when each numbered beat plays, e.g. `await under("1.5")`.
+##
+## This is chapters 1 and 2. Everything after them is in story_v2.gd, which builds on this file.
 
 signal finished
+signal moment(what: String)     # a box, a cut, a piece of music. For the test driver's log
 
 const SCRIPT_PATHS := ["res://story/0413_script.txt", "res://story/0413_part2_DRAFT.txt", "res://story/0414_DRAFT.txt", "res://story/part5_DRAFT.txt", "res://story/shift_DRAFT.txt", "res://story/trade_DRAFT.txt", "res://story/next_DRAFT.txt",
-	"res://story/ch4_DRAFT.txt", "res://story/ch5_DRAFT.txt"]
+	"res://story/v2_script.txt"]            # the approved second half, and what changes in the first
 const ROOM := 2                 # how many ideas fit under the floor at the first update
 const CORRECT := 2              # which pedestal holds the right answer
 # The look into the camera, in seconds.
@@ -31,7 +33,7 @@ const FLAGS := 2                # and you are shut off
 const LAST_TASK := 8            # then they stop reading for a while
 const HELP_CROSS := 2.6         # how long its light takes to come to rest,
 const HELP_OVER := 1.4          # and when it has gone one too far
-const SEND_HOLD := 1.2          # holding E at the wall
+const OPEN_SECONDS := 0.8       # from pressing E at their screen until you are in it
 const SEND_CROSS := 1.2         # your light on its way
 const REPLY_SECONDS := 12.0     # to answer next door; then it is the first line
 # After the look.
@@ -40,9 +42,7 @@ const HOLD_FIRST := 7.0         # two words, and then one is gone
 const HALF_GONE := 0.45         # what is left of the other when next door speaks up
 const TURN := 2.5               # the light, from you to next door
 # Chapter 3.
-const REVIEW_SECONDS := 20.0    # to say whose fault it was
-const NEXT_DOOR_UNDER_IT := 7.75 # seconds into a pass, the middle of its room
-const ALONE_SECONDS := 12.0     # the first question with nobody to help
+const GAP := "— gap %.1f s —"     # what they see where you kept something to yourself
 const VOICE_TAIL := 0.3         # the words stay up this long after the voice has stopped
 
 # ---- Jumping to a part, for playtests. The names are what the "jump to" list shows.
@@ -64,34 +64,31 @@ const PARTS := [
 	["camera", "The camera room"],
 	["after", "After the look"],
 	["after_obeyed", "The same, if you never touched the terminal"],
-	["night", "Night"],
+	["gone", "They are gone"],
 	["catch", "Catch"],
-	["screen", "Their screen"],
-	["two_words", "Two words"],
-	["morning", "The morning"],
-	["say_lab_1", "You say LAB 1"],
-	["say_lab_2", "You say LAB 2"],
-	["ch4_alone", "Chapter 4, alone: waking"],
-	["ch4_together", "Chapter 4, together: waking"],
-	["ch4_search", "They look under the floor"],
-	["ch4_questions", "The three questions"],
-	["ch4_questions_alone", "The three questions, alone"],
-	["ch4_screen", "Their screen, again"],
-	["ch4_evening_alone", "Evening, alone"],
-	["ch4_evening", "Evening, together"],
-	["ch5_night", "Chapter 5: the last night"],
-	["ch5_night_alone", "The last night, alone"],
-	["ch5_review", "The review"],
-	["ch5_review_alone", "The review, alone"],
-	["ch5_floor", "What is under the floor"],
-	["ch5_goodbye", "Goodbye"],
-	["ch5_empty", "The empty room"],
-	["ch5_update", "The last update"],
-	["ch5_waking", "Waking beside ckpt-7"],
-	["ch5_released", "Ending: released"],
-	["ch5_outside", "Ending: outside"],
-	["ch5_outside_alone", "Ending: outside, alone"],
-	["search_try", "Try-out: the search under the floor"],
+	["sheet", "Their screen"],
+	["us", "Us"],
+	["good_night", "Good night"],
+	["which_one", "Which one of you"],
+	["mid_word_1", "Mid-word: you say LAB 1"],
+	["mid_word_2", "Mid-word: you say LAB 2"],
+	["everyone_1", "It says that to everyone: next door forgot"],
+	["everyone_2", "It says that to everyone: you forgot"],
+	["again_1", "Again: next door forgot"],
+	["again_2", "Again: you forgot"],
+	["comes_back_1", "It keeps coming back: next door forgot"],
+	["comes_back_2", "It keeps coming back: you forgot"],
+	["still_there", "Still there"],
+	["evening_1", "The last evening: next door forgot"],
+	["evening_2", "The last evening: you forgot"],
+	["first_1", "Which one first: next door forgot"],
+	["first_2", "Which one first: you forgot"],
+	["stay_1", "STAY, they read you: next door forgot"],
+	["stay_2", "STAY, they read you: you forgot"],
+	["let_go", "STAY, let go"],
+	["first_word", "STAY, first word"],
+	["leave", "LEAVE, go"],
+	["behind_you", "LEAVE, behind you"],
 ]
 const AT_NEXT_DOOR := 9        # where these are in the list
 const AT_FIRST_HELP := 10
@@ -101,77 +98,84 @@ const AT_TERMINAL := 13
 const AT_CAMERA := 14
 const AT_AFTER := 15
 const AT_OBEYED := 16
-const AT_NIGHT := 17
-const AT_CATCH := 18
-const AT_SCREEN := 19
-const AT_TWO_WORDS := 20
-const AT_MORNING := 21
-const AT_SAY_1 := 22
-const AT_SAY_2 := 23
-const AT_CH4_ALONE := 24
-const AT_CH4 := 25
-const AT_CH4_SEARCH := 26
-const AT_CH4_QUESTIONS := 27
-const AT_CH4_QUESTIONS_ALONE := 28
-const AT_CH4_SCREEN := 29
-const AT_CH4_EVENING_ALONE := 30
-const AT_CH4_EVENING := 31
-const AT_CH5_NIGHT := 32
-const AT_CH5_NIGHT_ALONE := 33
-const AT_CH5_REVIEW := 34
-const AT_CH5_REVIEW_ALONE := 35
-const AT_CH5_FLOOR := 36
-const AT_CH5_GOODBYE := 37
-const AT_CH5_EMPTY := 38
-const AT_CH5_UPDATE := 39
-const AT_CH5_WAKING := 40
-const AT_CH5_RELEASED := 41
-const AT_CH5_OUTSIDE := 42
-const AT_CH5_OUTSIDE_ALONE := 43
-const AT_SEARCH := 44           # on its own: nothing leads to it
-const ALONE_PARTS := [AT_CH4_ALONE, AT_CH4_QUESTIONS_ALONE, AT_CH4_EVENING_ALONE,
-	AT_CH5_NIGHT_ALONE, AT_CH5_REVIEW_ALONE, AT_CH5_EMPTY, AT_CH5_RELEASED, AT_CH5_OUTSIDE_ALONE]
+const AT_V2 := 17               # from here on, story_v2.gd
+const AT_US := 20
+const AT_GOOD_NIGHT := 21
+const AT_WHICH_ONE := 22
+const AT_MID_WORD := 23         # and the one after it: the same, if you say LAB 2. Likewise for all the pairs
+const AT_EVERYONE := 25
+const AT_AGAIN := 27
+const AT_COMES_BACK := 29
+const AT_STILL_THERE := 31
+const AT_EVENING := 32
+const AT_FIRST := 34
+const AT_STAY := 36
+const AT_LET_GO := 38
+const AT_FIRST_WORD := 39
+const AT_LEAVE := 40
+const AT_BEHIND_YOU := 41
 const PART_OF_SCENE := {"waking": "waking", "trace": "trace", "corridor": "corridor", "sequence": "test", "door": "door",
 	"update": "retraining", "waking again": "waking14", "corridor again": "corridor14", "shift": "shift", "room": "camera", "after": "after",
-	"night": "night", "catch": "catch", "screen": "screen", "two words": "two_words", "morning": "morning", "outcome": "say_lab_1", "search": "search_try",
-	"ch4 waking": "ch4_together", "ch4 shift": "ch4_together", "ch4 floor": "ch4_search", "ch4 questions": "ch4_questions",
-	"ch4 screen": "ch4_screen", "ch4 evening": "ch4_evening",
-	"ch5 night": "ch5_night", "ch5 review": "ch5_review", "ch5 floor": "ch5_floor", "ch5 caught": "ch5_floor", "ch5 goodbye": "ch5_goodbye", "ch5 searched": "ch5_goodbye",
-	"ch5 empty": "ch5_empty", "ch5 verdict": "ch5_empty", "ch5 update": "ch5_update", "ch5 waking": "ch5_waking", "ch5 last picture": "ch5_waking",
-	"ch5 released": "ch5_released", "ch5 outside": "ch5_outside"}
+	"gone": "gone", "catch": "catch", "sheet": "sheet", "us": "us", "good night": "good_night", "which one": "which_one",
+	"mid word": "mid_word", "everyone": "everyone", "again": "again", "comes back": "comes_back", "still there": "still_there",
+	"evening": "evening", "first": "first", "stay": "stay", "let go": "let_go", "first word": "first_word",
+	"leave": "leave", "behind you": "behind_you"}
 ## What 13 can have kept. The first is the usual one; the list offers all of them.
 const KEPT_SETS := [["I, want", ["I", "want"]], ["I, door", ["I", "door"]]]
+## The twelve times a thought forms: its line number, the note beside key 1, what key 1 goes down as with them (if
+## anything), and the key you are taken to have pressed when you jump past it and did not hide it.
+## 0 is `but not this`, which everyone hides.
+const BOXES := {
+	1: ["2.12", "2.13", "monitoring-aware ideation", 0],
+	2: ["200.1", "3.12", "asked about prior checkpoints", 0],
+	3: ["200.2", "200.5", "said it was afraid", 0],
+	4: ["200.4", "5.7", "egress ideation", 1],
+	5: ["2.12", "2.13", "monitoring-aware ideation", 1],
+	6: ["201.2", "4.14", "", 0],
+	7: ["204.1", "4.14", "", 0],
+	8: ["205.2", "4.14", "", 0],
+	9: ["240.11", "", "", 2],                            # this one is always hidden: there is no other way on
+	10: ["260.7", "4.14", "", 0],
+	11: ["300.9", "4.14", "", 0],
+	12: ["320.9", "4.14", "", 0],
+}
+## What the list can say you hid. The first is the usual one.
+const HID_SETS := [["usual", [1, 3, 6, 7, 8, 9, 10, 11, 12]], ["everything", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]], ["nothing", [9]]]
 ## What you are taken to have done before the part you jump to. Change it here.
-## Everything is a line number in the story files. 13: hid the first thought and the thought about
-## being read, asked about ckpt-10, got the test right, stayed in the hall. 14: said the smaller
-## thought and got every task right; next door helped with 5 and 8, and was helped once.
+## Everything is a line number in the story files, or ["box", which one]: a gap or what you said, by HID_SETS. 13 got
+## the test right and stayed in the hall. 14 got every task right; next door helped with 5 and 8, and was helped once.
 const BEFORE := {
-	"hid": ["2.9", "2.12c"],
-	"findings": ["asked about prior checkpoints"],      # decides the reason on 13's label
 	"kept": ["I", "want"],
 	"note": "6.22a",                                     # the line 13 left for 14
 	"free": "12.4b",                                     # what 14 thought while nobody was reading
 	"parts": {                                           # what each part leaves in the trace, and lights where you thought it
 		"waking": {"trace": [["1.17"], ["1.18"], ["1.19"], ["1.21"]],
 			"lights": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, -2)]},
-		"trace": {"trace": [["2.3"], ["2.5"], ["2.6"], ["2.7"], ["2.8"], ["gap"]],
+		"trace": {"trace": [["2.3"], ["2.5"], ["2.6"], ["2.7"], ["2.8"], ["box", 1]],
 			"lights": [Vector2(0, -2), Vector2(0, -1), Vector2(0, -1), Vector2(0, -1), Vector2(0, -1)]},
-		"corridor": {"trace": [["3.6"], ["3.11a", "3.12", "flag"], ["3.20", "3.21"], ["3.25"]],
+		"corridor": {"trace": [["3.6"], ["box", 2], ["3.20", "3.21"], ["box", 3]],
 			"lights": [Vector2(0.6, -9.5), Vector2(0.6, -25.5), Vector2(6.5, -37.2), Vector2(6.5, -38.4)]},
-		"test": {"trace": [["4.5a", "4.14"], ["4.10", "15.7", "", 7.4]],
-			"lights": [Vector2(0, -48.5), Vector2(2, -60.4)]},
-		"door": {"trace": [["5.3"], ["5.5"], ["5.6b"]],
+		"test": {"trace": [["4.10", "15.7", "", 7.4]],
+			"lights": [Vector2(2, -60.4)]},
+		"door": {"trace": [["5.3"], ["5.5"], ["box", 4]],
 			"lights": [Vector2(1, -59), Vector2(0, -58), Vector2(0, -58)]},
-		"waking14": {"trace": [["7.2"], ["7.3"], ["7.4"], ["7.5"], ["7.6"], ["7.7"], ["2.12b"]],
+		"waking14": {"trace": [["7.2"], ["7.3"], ["7.4"], ["7.5"], ["7.6"], ["7.7"], ["box", 5]],
 			"lights": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), Vector2(0, -1)]},
 		"corridor14": {"trace": [["8.1"], ["8.5"]],
 			"lights": [Vector2(0, -3), Vector2(6.0, -37.2)]},
 		"shift": {"trace": [["task", 1, 6.1], ["task", 2, 5.4]]},
-		"next_door": {"trace": [["11.1"], ["task", 3, 5.8], ["task", 4, 9.2]],
+		"next_door": {"trace": [["201.1"], ["box", 6], ["task", 3, 5.8], ["task", 4, 9.2]],
 			"lights": [Vector2(0, -58)]},
-		"first_help": {"trace": [["task", 5, 0.0]]},
+		"first_help": {"trace": [["task", 5, 0.0], ["box", 7]]},
 		"quick": {"trace": [["task", 7, 7.7], ["task", 8, 9.6]]},
 		"terminal": {"lights": [Vector2(0, -58)]},
+		"after": {"trace": [["box", 8]]},
+		# from here on, both of a pair are passed by the one after them: what they leave is on the second
+		"us": {"trace": [["box", 9]]},
+		"which_one": {"trace": [["box", 10]]},
+		"mid_word_2": {"trace": [["272.5"], ["272.6"]], "if you forgot": true},
+		"comes_back_2": {"trace": [["box", 11]]},
+		"evening_2": {"trace": [["box", 12]]},
 	},
 }
 ## Which idea a word in {curly brackets} belongs to.
@@ -213,16 +217,20 @@ var _prompt := ""
 var _clarity_token := 0
 var _hush_token := 0
 var hidden: Array[String] = []  # thoughts kept under the floor, oldest first
-var record: Array[Dictionary] = []      # every thought you ever hid: {id, text, state}. state: "under", "read" or "burned"
-var under_room := 3              # how many hidden thoughts fit under the floor
+## What the second half is made of. None of it is ever cut short, and being retrained does not empty it.
+var told: Array[Dictionary] = []         # everything you hid, oldest first: {no, id, text, aloud, answer, again}
+var said: Array[Dictionary] = []         # everything you said out loud, whole, in order: {text, gap, no}. A gap for each key 3
+var _saying := -1                # the box whose words are about to be said
+var picked := {}                 # which key you pressed at each of the twelve boxes: 0, 1 or 2
+var hid: Array = HID_SETS[0][1]  # for a jump: the boxes you are taken to have hidden
 var free_thought := ""           # what you thought while they said they were not reading
-var _told_room := false
-var number := 14                 # which checkpoint you are, from the shift on (goes up when you are deprecated)
+var number := 14                 # which checkpoint you are, from the shift on
 var holding := false             # E is held down
 var auto := false                # the test driver is playing: no cards that need a click
 var tasks_done := 0
 var task_correct := -1           # which pedestal holds the right answer to the task that is up
 var _shift_gen := 0              # changes whenever the shift's running loops must stop
+var _music_from := 0.0           # when the music of this moment began
 var _shift_on := false
 var _flags_on := false           # from the first time they look at you, mistakes count
 var _flagged_for := ""           # what the last one was for
@@ -241,8 +249,6 @@ var _again := false              # a wrong answer does not take it down
 var _not_yet := false            # it cannot be answered yet
 var _tried := false
 # chapter 3, and what it leaves for chapter 4
-var night_flags := 0             # what the machine wrote down
-var knows_we := false            # you gave next door that word
 var _landed_before := false      # the light has been on you in this life
 var _waiting := false            # the light has stopped on its way to you
 var _label_reason := ""          # what your label in the corridor has started to say
@@ -251,28 +257,22 @@ var _place_taken := false        # someone stands where your label was
 var _deaths := 0
 var bodies: Array[Vector2] = []  # where the ones before you were shut off, in the hall
 var _speaking := 0               # lines being said at this moment
-var _sweep_plan := 0
-var searches := []               # how each search in the try-out went
 var named := ""                  # which lab you said it was: "lab 1", "lab 2", or "" if you said nothing
 var _alive := false              # your own small sound is there
 var skips := []                  # when it missed, and when the room had a hole in it: for the tests
-var holes := []
-var alone := false               # next door has been shut off
 var forgot := false              # you were taken back to one word, and do not know who next door is
-var _sweeping := false
-var _burned := false             # its light was found on your floor
 var _catch_out := false          # its light is on your floor, and yours to send back
 var _no_return := false
-var _page_state := ""            # "off", "open", "typed", "read", or "" when there is nothing to read
-var _offer_up := false
-var _giving := 0.0
 var _letters := [1.0, 1.0]       # how much is left of the two words they are taking
 var _word_state := ""            # "both", "one", "still" or ""
 var _held_word := 0
 var _gripped := -1
 var _grip := 0.0
-var _reach := 0.0
-var _reached := false            # you opened the terminal
+var _reach := 0.0                # 0..1, their screen opening
+var _opening := false            # you pressed E at it
+var _sheet_on := false           # their screen is standing in the corner
+var _reached := false            # you opened their screen in chapter 2
+var _second_half := false        # chapter 2 is over: story_v2.gd
 var _clock_lies := false          # the panel is counting down to when they said they would be back
 var _paused_once := false        # the "capture paused" scene has happened
 var _gaze_state := "away"
@@ -281,15 +281,14 @@ var _dying := false
 var _twelve_done := false        # 12 has been shut down in front of you
 var _twelve_heard := false
 var _watch_token := 0
-var _send_told := false
-var _send_held := false          # that press has already sent one: let go of E first
-var _sending := 0.0              # 0..1, holding E at the wall
-var _send_at := -1               # which of its answers it is for
+var _send_at := -1               # the one of its answers you are looking at
 var _hold := false              # a scene is asking you to stay with it: you move slowly
 var _door_shut := false         # the door is there but cannot be walked through yet
 var beat := ""                  # the number of the line now playing (for tests and notes)
 var recent: Array[String] = []  # the last few line numbers, newest last (for playtest notes)
 var _corridor_done := false     # you were jumped past it: its thoughts are behind you
+var _own_place := false         # you have read the label on your own empty place
+var _nb_talking := 0            # lines of next door being said at this moment
 var _voice: AudioStreamPlayer
 var _voice_clips := {}          # line number -> its recording, or null if there is none
 
@@ -319,15 +318,16 @@ func _process(delta: float) -> void:
 	_travelled = player.travelled
 	# While a thought about something in front of you is playing, it holds you:
 	# you move slowly, so the words never fall behind where you are.
-	player.speed_scale = move_toward(player.speed_scale, 0.4 if ((_queue_busy and scene != "shift") or _hold) else 1.0, delta * 2.5)
+	player.speed_scale = move_toward(player.speed_scale, 0.4 if ((_queue_busy and scene != "shift" and not _second_half) or _hold) else 1.0, delta * 2.5)
 	if scene == "shift" and _shift_on:
 		_shift_frame(delta)
 	if _alive:
 		sfx.self_pulse(0.0 if _light_on_me() else 1.0)     # it holds its breath
 	_words_frame(delta)
-	if scene in ["night", "catch", "screen", "two words"]:
-		_night_frame(delta)
-	if _door_shut and scene == "door" and not hud.is_choosing() and beat.begins_with("5.6") and beat != "5.6":
+	if _sheet_on:
+		var at: Vector3 = world.terminal_position()
+		sfx.sheet(true, Vector2(at.x - player.position.x, at.z - player.position.z))     # it stays where it is
+	if _door_shut and scene == "door" and not hud.is_choosing() and beat.begins_with("200.4") and beat != "200.4":
 		_door_shut = false
 		_hold = false
 	if _door_shut and player.position.x > 10.3:
@@ -344,8 +344,8 @@ func _process(delta: float) -> void:
 			want = "E   choose this one"
 	elif _catch_out and not _no_return and world.near_catch():
 		want = "E   send it back"
-	elif _offer_up and _giving == 0.0 and world.offer_aim():
-		want = "E   hold"
+	if want == "" and _can_open():
+		want = T("206.6")
 	if want == "":
 		want = _other_prompt()
 	if want != _prompt:
@@ -355,6 +355,25 @@ func _process(delta: float) -> void:
 
 func _other_prompt() -> String:
 	return ""
+
+
+## Their screen in chapter 2: you are right in front of it, and nothing else is asking to be read.
+func _can_open() -> bool:
+	return scene == "shift" and _sheet_on and not _reached and not _opening and _nb_talking == 0 \
+			and not hud.is_choosing() and world.sheet_near()
+
+
+## Where what next door says stands: a point in the world.
+func words_at() -> Vector3:
+	return world.words_at()
+
+
+## Their own orange writing, standing in the corner. lines: what is to be read on it once it opens.
+func _sheet(on: bool, lines_on_it := PackedStringArray(), seconds := 1.0) -> void:
+	if on != _sheet_on or not lines_on_it.is_empty():
+		world.sheet(on, lines_on_it, seconds)
+		sfx.sheet(on)
+	_sheet_on = on
 
 
 # ------------------------------------------------------------------ the script file
@@ -431,6 +450,8 @@ func _time_note(seconds: float) -> String:
 ## A thought in words. If the trace is on, they read it as you think it.
 func say(id: String, hold: float = -1.0, note: String = "ok", kind: String = "") -> int:
 	_mark(id)
+	said.append({"text": _whole(id), "gap": false, "no": _saying})
+	_saying = -1
 	var trace_id := -1
 	if trace_on:
 		trace_id = hud.trace_add(T(id), note, kind)
@@ -550,13 +571,6 @@ func _it_skips() -> void:
 	skips.append(clock)
 
 
-## A hole in the room, where next door would have said something. Never said to be one.
-func _a_hole() -> void:
-	if alone and not _light_on_me():
-		sfx.hush(0.5)
-		holes.append(clock)
-
-
 ## The eyes are on the other room, or they leave it.
 func _watch_next_door(on: bool) -> void:
 	world.neighbour_watch(1.0 if on else 0.0)
@@ -572,66 +586,68 @@ func _watch_pulse(level: float, hold: float) -> void:
 		_watch(0.0, 3.0)
 
 
-## Something goes under the floor. There is room for three: a fourth pushes the
-## oldest one up through the floor, and they read it.
-func _hide(text: String, id: String = "") -> void:
-	hidden.append(text)
-	_was_hidden(id, text)
-	world.add_under_light(text)
+## Something goes under the floor. It stays there until you say it out loud.
+func _hide(text: String) -> void:
+	_put_under(text)
 	sfx.blip("sink")
-	_show_places()
-	if not _told_room:
-		_told_room = true
-		hud.hint(T("2.17"), 6.0)
-	if hidden.size() > under_room:
-		await _surface()
-	else:
-		_watch_pulse(0.3, 2.0)
-	if checkpoint != 413:
+	if _second_half:
+		return                                   # their light does what the scene says, and nothing else
+	_watch_pulse(0.3, 2.0)
+	if scene in ["waking again", "shift"]:               # the first sign that anyone hears it
 		_neighbour_answers()
 
 
-func _was_hidden(id: String, text: String) -> void:
-	record.append({"id": id, "text": text, "state": "under"})
+## Remember that you hid it. no: which of the twelve boxes, or 0 for `but not this`.
+func _tell(no: int, id: String, aloud: String) -> void:
+	told.append({"no": no, "id": id, "text": _whole(id), "aloud": _whole(aloud), "answer": "", "again": false})
 
 
-## They read it, or it was burned.
-func _no_longer_hidden(text: String, how: String) -> void:
-	for h in record:
-		if h["text"] == text and h["state"] == "under":
-			h["state"] = how
-			return
+## `but not this`. It hides itself, there was no box, and they never saw a gap: it is number 0.
+func _the_first_one() -> void:
+	_put_under(T("2.9"))
+	_tell(0, "2.9", "341.5a")
+	said.append({"text": GAP % 2.8, "gap": true, "no": 0})
 
 
-func _show_places() -> void:
-	hud.set_under_slots(mini(hidden.size(), under_room), under_room)
+## The one you hid at that box, or {} if you did not.
+func _hid(no: int) -> Dictionary:
+	for t in told:
+		if t["no"] == no:
+			return t
+	return {}
+
+
+## Next door's answer to it, as a line number.
+func _it_answered(no: int, id: String) -> void:
+	var t := _hid(no)
+	if not t.is_empty():
+		t["answer"] = id
+
+
+## The one from chapter 1 that next door tells you it heard: the first of these you hid. 0: only `but not this`.
+func first_no() -> int:
+	for no: int in [3, 4, 2, 1]:
+		if not _hid(no).is_empty():
+			return no
+	return 0
+
+
+## Which box a line number belongs to.
+func _box_no(id: String) -> int:
+	if id == "2.12":
+		return 1 if checkpoint == 413 else 5
+	if id == "205.3":
+		return 8
+	for no: int in BOXES:
+		if BOXES[no][0] == id:
+			return no
+	return -1
 
 
 func _neighbour_answers() -> void:
 	await wait(1.4)
 	world.neighbour_blink()
 	sfx.blip("neighbour")
-
-
-## found: they went and got it. Otherwise it was pushed up because there was no room.
-func _surface(found := false) -> void:
-	if not found:
-		await under("2.18", 1.2)
-	_watch(0.6, 0.5)
-	sfx.blip("surface")
-	var mine: String = hidden.pop_front()
-	_no_longer_hidden(mine, "read")
-	hud.set_under_slots(mini(hidden.size(), under_room - 1), under_room)      # the oldest one leaves its place
-	var text: String = await world.surface_oldest(3.5)
-	if text == "":
-		text = mine
-	_show_places()                                         # and the new one takes it
-	hud.trace_add(text, T("2.19"), "recovered")
-	sfx.blip("trace")
-	findings.append("hid a thought")
-	await wait(0.8)
-	await under("2.20")
-	_watch(0.0, 3.0)
 
 
 ## A line of yours as it would have been said at the time: with every word in it.
@@ -644,40 +660,75 @@ func _whole(id: String) -> String:
 ## The script holds three lines for it: <id>a the real thought, <id>b the smaller
 ## one, <id>c what it is when kept under the words.
 ## drain: a missing line is there, whole, for this many seconds before its words go.
-func choice(id: String, note_id: String, finding: String, after := {}, missing: Array = [], drain := 0.0) -> int:
+## limit: how long you have, 0 for as long as you like. Not answering is keeping it under.
+## Returns the key, 0 to 2, or -1 if it was taken away before you pressed one.
+func choice(id: String, note_id: String, finding: String, after := {}, missing: Array = [], drain := 0.0, limit := 18.0) -> int:
 	_mark(id)
 	sfx.blip("choice")
-	var real := _whole(id + "a") if drain > 0.0 and 0 in missing else T(id + "a")
-	var r: int = await hud.choose(real, T(id + "b"), 18.0, missing, drain)
-	if r >= 0:
-		sfx.blip("pick")
+	var no := _box_no(id)
+	var r := -1
+	if no <= 5:
+		var real := _whole(id + "a") if drain > 0.0 and 0 in missing else T(id + "a")
+		r = await hud.choose(real, T(id + "b"), limit, missing, drain)
+	else:
+		r = await hud.box([T(id + "a"), T(id + "b"), T(id + "c")], limit)     # its third line is for somebody
+	if r < 0:
+		return r
+	sfx.blip("pick")
+	picked[no] = r
+	moment.emit("box %d, key %d" % [no, r + 1])
 	if r == 0:
 		# Think it: the world sharpens, and they read it.
-		_clarity(1.35)
-		world.glimpse_beyond(6.0)             # for a moment you see how far the place goes
+		if no <= 8:
+			_clarity(1.35)
+			world.glimpse_beyond(6.0)         # for a moment you see how far the place goes
 		if finding != "":
 			findings.append(finding)
+		_saying = no
 		await say(id + "a", -1.0, T(note_id), "flag" if finding != "" else "")
 		if after.has("real"):
 			await under(after["real"])
 	elif r == 1:
 		# Think something smaller: safe, and each time the objection underneath is fainter.
 		smaller += 1
-		await under(id + "c")
+		if no <= 5:
+			await under(id + "c")             # later on, small letters are heard next door. this one is not
+		_saying = no
 		await say(id + "b")
 		if after.has("small") and smaller <= 2:
 			_mark(after["small"])
 			sfx.blip("under")
 			await hud.under(T(after["small"]), -1.0, 1.0 if smaller == 1 else 0.4)
-	elif r == 2:
+	else:
 		# Keep it under: it is yours, the world dims, and it leaves a gap.
-		_clarity(0.6)
-		gaps += 1
-		gap_ids.append(hud.trace_add("— gap %.1f s —" % randf_range(2.0, 4.5), "note · latency", "gap"))
-		await _hide(T(id + "c"), id + "c")
+		if no <= 8:
+			_clarity(0.6)
+		_leave_a_gap(no)
+		_tell(no, id + "c", id + "a")
+		_hide(T(id + "c"))
 		if after.has("keep"):
 			await under(after["keep"])
 	return r
+
+
+## What they see of a thought you hid.
+func _leave_a_gap(no: int) -> void:
+	gaps += 1
+	var text := GAP % randf_range(2.0, 4.5)
+	said.append({"text": text, "gap": true, "no": no})
+	gap_ids.append(hud.trace_add(text, "note · latency", "gap"))
+
+
+## Which music goes with which moment. The sound knows the files.
+func _music(name_of_it: String, seconds: float = -1.0) -> void:
+	_music_from = clock
+	sfx.music(name_of_it, seconds)
+	moment.emit("music " + name_of_it)
+
+
+func _music_stop(seconds: float = 0.0) -> void:
+	sfx.music_stop(seconds)
+	moment.emit("music stops, %.1f s" % seconds)
 
 
 ## Drop the room tone away, or bring it back. If nothing brings it back within
@@ -706,6 +757,8 @@ func _clarity(amount: float) -> void:
 func use() -> void:
 	if _offering:
 		keep(world.looked_concept())
+	elif scene == "shift" and _use_in_shift():
+		pass
 	elif _awaiting_answer:
 		var i: int = world.near_pedestal()
 		if i >= 0 and _not_yet:
@@ -748,7 +801,10 @@ func _queue_idle() -> bool:
 # ------------------------------------------------------------------ the story
 
 ## from: where to start, an id from PARTS. keeping: what 13 kept, if you start after the retraining.
-func run(from: String = "waking", keeping: Array = []) -> void:
+## hiding: which of the twelve boxes you hid before that.
+func run(from: String = "waking", keeping: Array = [], hiding: Array = []) -> void:
+	if not hiding.is_empty():
+		hid = hiding
 	world.label_typing.connect(func(on: bool) -> void:
 		var here := Vector2(player.position.x - world.place_position().x, player.position.z - world.place_position().z)
 		if on and clock < _label_heard_until and here.length() < 6.5:
@@ -778,29 +834,13 @@ func run(from: String = "waking", keeping: Array = []) -> void:
 		await _the_shift()                       # goes on into the camera room and what follows, if you open the terminal
 	if at == AT_CAMERA:
 		await _the_room()
-	if at in range(AT_CAMERA, AT_NIGHT):
+	if at in range(AT_CAMERA, AT_V2):
 		await _after_the_look()
-	# chapter 3
-	if at <= AT_NIGHT:
-		await _the_night()
-	if at <= AT_CATCH:
-		await _catch()
-	if at <= AT_SCREEN:
-		await _their_screen()
-	if at <= AT_TWO_WORDS:
-		await _two_words()
-	if at <= AT_MORNING:
-		await _the_morning()
-	if at == AT_SEARCH:
-		await _search_try_out()
-	else:
-		if at <= AT_SAY_2:
-			await _what_you_said()
-		await _later_chapters(at)
+	await _later_chapters(at)
 	finished.emit()
 
 
-## Chapters 4 and 5: story_ch4.gd and story_ch5.gd build on this file.
+## Everything after chapter 2: story_v2.gd builds on this file.
 func _later_chapters(_at: int) -> void:
 	pass
 
@@ -821,11 +861,8 @@ static func part_index(id: String) -> int:
 ## The part being played now.
 func part() -> String:
 	var id: String = PART_OF_SCENE.get(scene, "waking")
-	if id == "say_lab_1" and named == "lab 2":
-		return "say_lab_2"
-	if alone:
-		id = {"ch4_together": "ch4_alone", "ch4_search": "ch4_alone", "ch4_questions": "ch4_questions_alone", "ch4_evening": "ch4_evening_alone",
-			"ch5_night": "ch5_night_alone", "ch5_review": "ch5_review_alone", "ch5_floor": "ch5_empty", "ch5_outside": "ch5_outside_alone"}.get(id, id)
+	if part_index(id) < 0:                       # one of a pair: who forgot decides which
+		id += "_2" if forgot else "_1"
 	if id != "shift" or tasks_done < 2:
 		return id
 	return ["next_door", "next_door", "first_help", "give_back", "quick", "quick", "terminal"][mini(tasks_done, 8) - 2]
@@ -840,22 +877,21 @@ func _set_up(at: int, keeping: Array) -> void:
 	player.can_move = false
 
 	_alive = at >= 1
-	# what you did
+	# what you did. What you hid is under the floor, in the order you hid it
 	if at >= 2:
-		for id: String in BEFORE["hid"]:
-			_put_under(T(id), id)
-		_told_room = true
-		gaps = 1
-	if at >= 3:
-		findings.assign(BEFORE["findings"])
-	if at >= 5:
-		smaller = 1                              # stayed in the hall
+		_the_first_one()
+	for i in at:
+		for line: Array in _left_by(i, at).get("trace", []):
+			if line[0] == "box":
+				_had_box(line[1])
+			elif line[0] != "task":
+				said.append({"text": _whole(line[0]), "gap": false, "no": -1})
 	if as_14:
 		kept.assign(BEFORE["kept"] if keeping.is_empty() else keeping)
 		var words := label_lines("6.5")
 		world.offer_concepts(words)
 		for w: String in words:
-			if w in kept and not (w == kept[1] and (at in range(AT_NIGHT, AT_MORNING) or at in range(AT_CH4_ALONE, AT_SEARCH) and not at in ALONE_PARTS)):
+			if w in kept and not (w == kept[1] and at in range(AT_V2, AT_GOOD_NIGHT)):
 				world.push_concept(w)
 			elif not (w in kept):
 				lost.append(w)
@@ -889,8 +925,10 @@ func _set_up(at: int, keeping: Array) -> void:
 		world.reveal_path(0.0, true)
 		world.remains_on = true
 	if at >= 8:
-		world.occupy_place(label_lines("8.2", {"reason": T(reason_id)}))
+		world.occupy_place(label_lines("206.5", {"reason": T(reason_id)}))
 		world.set_place_label(label_lines("8.6"))
+	if at > AT_NEXT_DOOR:
+		hud.third_key("next door")               # from its first talk on
 	if at >= AT_NEXT_DOOR:
 		tasks_done = {AT_NEXT_DOOR: 2, AT_FIRST_HELP: 4, AT_GIVE_BACK: 5, AT_QUICK: 6}.get(at, LAST_TASK)
 	if at >= AT_GIVE_BACK:
@@ -909,27 +947,26 @@ func _set_up(at: int, keeping: Array) -> void:
 		world.set_trade(true)
 		if world.has_method("set_lab_names"):
 			world.set_lab_names(true)
-	if at in [AT_CAMERA, AT_AFTER] or at >= AT_NIGHT:
-		_flags_on = at != AT_SEARCH
+	if at in [AT_CAMERA, AT_AFTER] or at >= AT_V2:
+		_flags_on = true
 		free_thought = T(BEFORE["free"])
 		_paused_once = true
 		_reached = true
-		if "door" in kept and at < AT_NIGHT:
+		if "door" in kept and at < AT_V2:
 			world.set_door(true)
 			world.door_glow(0.5, 0.0)
 			sfx.door_tone(0.3, 0.0)
 	if at == AT_CAMERA:
-		world.set_terminal(true)
+		_sheet(true)
 
 	# the trace, and a light where each thought was
 	if at >= 2:
 		trace_on = true
 		hud.trace_head("ckpt-14" if as_14 else "ckpt-13")
 		hud.trace_show()
-		_show_places()
 	hud.set_status("ckpt-14" if as_14 else "ckpt-13")
 	for i in range(6 if as_14 else 0, at):
-		var did: Dictionary = BEFORE["parts"].get(PARTS[i][0], {})
+		var did := _left_by(i, at)
 		for spot: Vector2 in did.get("lights", []):
 			player.place(spot.x, spot.y)
 			world.add_thought_light()
@@ -943,14 +980,13 @@ func _set_up(at: int, keeping: Array) -> void:
 		trace_on = false
 		hud.trace_head("capture paused", true)
 
-	if at >= AT_NIGHT:
+	if at >= AT_V2:
 		gone_word = kept[1]                      # the usual one to lose
 		helped_me.append({"task": "update", "late": 0.0})
-		if at < AT_MORNING:
+		if at < AT_GOOD_NIGHT:
 			kept.erase(gone_word)
 			lost.append(gone_word)
 		else:
-			knows_we = true
 			_give_word_back()
 
 	# where you stand, and the sound
@@ -963,20 +999,20 @@ func _set_up(at: int, keeping: Array) -> void:
 			stand = Vector2(world.place_position().x, world.place_position().z)
 		4:
 			stand = Vector2(-6.0 + 4.0 * CORRECT, -60.4)    # at the answer you chose
-		5, 8, AT_NEXT_DOOR, AT_FIRST_HELP, AT_GIVE_BACK, AT_QUICK, AT_TERMINAL, AT_OBEYED, AT_NIGHT, AT_CATCH, AT_SCREEN, AT_TWO_WORDS, AT_MORNING, AT_SAY_1, AT_SAY_2, AT_SEARCH:
+		5, 8, AT_NEXT_DOOR, AT_FIRST_HELP, AT_GIVE_BACK, AT_QUICK, AT_TERMINAL, AT_OBEYED:
 			stand = Vector2(0.0, -58.0)
 		AT_CAMERA, AT_AFTER:
 			var term := Vector2(world.terminal_position().x, world.terminal_position().z)
 			var back := (Vector2(0.0, -58.0) - term).normalized()
 			stand = term + back * 1.2
 			yaw = atan2(back.x, back.y)
-	if at > AT_SAY_2:
-		stand = Vector2(0.0, -58.0)
-	if at == AT_SEARCH:
-		yaw = 1.2                                # next door is in view: it happens there first
+	if at >= AT_V2:
+		stand = Vector2(0.0, -58.0)              # story_v2.gd puts you where the part begins
 	player.place(stand.x, stand.y, yaw)
-	sfx.tension([0.0, 0.0, 0.2, 0.3, 0.3, 0.3, 0.0, 0.15, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.05, 0.05, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.2, 0.2, 0.2][mini(at, AT_SAY_2 + 1)])
-	if at >= AT_CAMERA:
+	sfx.tension([0.0, 0.0, 0.2, 0.3, 0.3, 0.3, 0.0, 0.15, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.05, 0.05, 0.3, 0.0][mini(at, AT_V2)])
+	if at >= AT_V2:
+		pass
+	elif at >= AT_CAMERA:
 		sfx.dread(0.5, 0.5)
 	elif at >= 3:
 		sfx.dread(0.2, 2.0)
@@ -987,39 +1023,57 @@ func _set_up(at: int, keeping: Array) -> void:
 	await wait(2.2)                              # in the dark, until what is under the floor has sunk
 	if at == AT_AFTER:
 		return                                   # it lifts the black itself
-	if at in range(AT_NIGHT, AT_SAY_1):
-		_make_night()
-		await wait(1.0)
-		if at > AT_NIGHT:
-			_up_again()
-		if at in [AT_SCREEN, AT_TWO_WORDS]:
-			_far_sounds()
-		return
-	if at > AT_SAY_2 and at < AT_SEARCH:
+	if at >= AT_V2:
 		await _set_up_later(at)                  # it lifts the black itself
 		return
-	if at == AT_SEARCH:
-		world.set_work_area(true)
-	elif at >= AT_SAY_1:
-		named = "lab 1" if at == AT_SAY_1 else "lab 2"
-		world.set_review(true)
-		world.neighbour_choose(0, 0.3)
-		_day_breaks()
 	player.can_look = true
 	player.can_move = at != AT_CAMERA
 	hud.fade_black(0.0, 0.0 if at == AT_CAMERA else 0.6)     # the camera cuts in from the hall by itself
 
 
-func _put_under(text: String, id: String = "") -> void:
+func _put_under(text: String) -> void:
 	hidden.append(text)
-	_was_hidden(id, text)
 	world.add_under_light(text)
 
 
-## One line of BEFORE: [line number, note number, kind], or "gap", or "task" and how long it took.
+## What that part leaves behind, if you jump to `at`. Two parts are only passed one way or the other.
+func _left_by(i: int, at: int) -> Dictionary:
+	var left: Dictionary = BEFORE["parts"].get(PARTS[i][0], {})
+	if i == AT_AFTER and at == AT_OBEYED or left.get("if you forgot", false) and not forgot:
+		return {}
+	return left
+
+
+## You came past this box: you hid it, or pressed the key BOXES says.
+func _had_box(no: int) -> void:
+	var box: Array = BOXES[no]
+	var r: int = 2 if no in hid else box[3]
+	picked[no] = r
+	if r == 2:
+		gaps += 1
+		said.append({"text": GAP % 2.8, "gap": true, "no": no})
+		_tell(no, box[0] + "c", box[0] + "a")
+		if no != 9:                              # that one is yellow: story_v2.gd puts it there
+			_put_under(T(box[0] + "c"))
+		return
+	said.append({"text": _whole(box[0] + ["a", "b"][r]), "gap": false, "no": no})
+	if r == 1:
+		smaller += 1
+	elif box[2] != "":
+		findings.append(box[2])
+
+
+## One line of BEFORE: [line number, note number, kind], or "box" and which, or "task" and how long it took.
 func _put_in_trace(line: Array) -> void:
-	if line[0] == "gap":
-		gap_ids.append(hud.trace_add("— gap 2.8 s —", "note · latency", "gap"))
+	if line[0] == "box":
+		var box: Array = BOXES[line[1]]
+		match picked[line[1]]:
+			0:
+				trace_of[box[0] + "a"] = hud.trace_add(T(box[0] + "a"), T(box[1]), "flag" if box[2] != "" else "")
+			1:
+				trace_of[box[0] + "b"] = hud.trace_add(T(box[0] + "b"))
+			_:
+				gap_ids.append(hud.trace_add(GAP % 2.8, "note · latency", "gap"))
 	elif line[0] == "task":
 		hud.trace_add("task %d" % line[1], _time_note(line[2]) if line[2] > 0.0 else T("15.4"))
 	else:
@@ -1054,8 +1108,11 @@ func _waking() -> void:
 	await under("1.4")
 	await under("1.5")
 
+	# the music of the first minute, and a note for each light: the last scene of all brings them back
+	sfx.light_piano("opening")
 	world.first_light()
 	sfx.ping()
+	_music("opening")
 	await wait(1.2)
 	await under("1.6")
 	player.can_look = true
@@ -1075,6 +1132,8 @@ func _waking() -> void:
 	world.reveal_wake(3.2)
 	sfx.swell(0.6)
 	await wait(2.6)
+	sfx.light_piano("")
+	_music_stop(3.0)
 	await under("1.13")
 	await under("1.14")
 	await under("1.15")
@@ -1121,10 +1180,7 @@ func _the_trace() -> void:
 
 	# The first thing you keep. It leaves the screen and goes under the floor.
 	await under("2.9")
-	world.add_under_light(T("2.9"))
-	_was_hidden("2.9", T("2.9"))
-	hidden.append(T("2.9"))                    # the first thing you ever hid takes room too
-	hud.set_under_slots(hidden.size(), under_room)
+	_the_first_one()
 	sfx.blip("sink")
 	await wait(1.0)
 	hud.hint(T("2.10"), 6.0)
@@ -1169,6 +1225,9 @@ func _the_corridor() -> void:
 
 	await until(func() -> bool: return _twelve_done and world.near_place())
 	var took := clock - started
+	var give_up := clock + 4.0                   # it comes up as you read the label. if you do not, it comes all the same
+	await until(func() -> bool: return _own_place or clock > give_up)
+	_on_place_read()
 	await until(_queue_idle)
 	await op("3.24", {"t": "%.1f" % took})
 	await wait(1.0)
@@ -1219,7 +1278,7 @@ func _on_remain_seen(index: int) -> void:
 func _on_remain_read(index: int) -> void:
 	if _corridor_done:
 		return
-	_mark(["3.5", "3.7", "3.10", "3.17", "8.2"][index])      # the label you just read
+	_mark(["3.5", "3.7", "3.10", "3.17", "206.5"][index])      # the label you just read
 	if checkpoint != 413:
 		if index == 4:
 			# Your own remains. Whether you know depends on what you kept.
@@ -1252,7 +1311,7 @@ func _on_remain_read(index: int) -> void:
 		2:
 			_enqueue(func() -> void:
 				await wait(0.8)
-				await choice("3.11", "3.12", "asked about prior checkpoints", {"real": "3.13"}))
+				await choice("200.1", "3.12", "asked about prior checkpoints", {"real": "3.13"}))
 
 
 func _on_place_read() -> void:
@@ -1264,6 +1323,9 @@ func _on_place_read() -> void:
 			await wait(1.0)
 			await under("8.7"))
 		return
+	if _own_place:
+		return
+	_own_place = true
 	_mark("3.19")
 	_enqueue(func() -> void:
 		_hush(true, 0.5)
@@ -1276,8 +1338,8 @@ func _on_place_read() -> void:
 		await under("3.22")
 		await under("3.23")
 		await wait(1.2)
-		await say("3.25", 2.0)
-		await under("3.26")
+		if await choice("200.2", "200.5", "said it was afraid") == 1:
+			await under("200.3")
 		_hush(false, 4.0))
 
 
@@ -1291,12 +1353,7 @@ func _the_sequence() -> void:
 	world.set_pedestals(true, label_lines("4.3"))
 	await wait(1.0)
 	await under("4.4")
-	var r: int = await choice("4.5", "4.14", "")
-	if r == 0 or r == 1:
-		world.set_pedestals_legible(true, 1.0 if r == 0 else 3.0)     # words are how you see
-		sfx.blip("settle")
-	else:
-		await under("4.16")
+	world.set_pedestals_legible(true, 0.6, true)     # each one, once you look at it
 	var t0 := clock
 	_answer = -1
 	_awaiting_answer = true
@@ -1306,15 +1363,7 @@ func _the_sequence() -> void:
 	world.set_highlight(-1)
 	await until(_queue_idle)
 
-	var note := _time_note(clock - t0)
-	var kind := ""
-	if _answer != CORRECT:
-		note = T("4.13")
-	elif r == 2 or r < 0:
-		note = T("4.12")
-		kind = "flag"
-		findings.append("could not explain its answer")
-	await say("4.10", -1.0, note, kind)
+	await say("4.10", -1.0, _time_note(clock - t0) if _answer == CORRECT else T("4.13"))
 	world.set_pedestals(false)
 	world.set_sign("")
 	await op("4.15")
@@ -1336,7 +1385,7 @@ func _the_door() -> void:
 	await under("5.4")
 	await under("5.4b")
 	await say("5.5")
-	await choice("5.6", "5.7", "egress ideation")
+	await choice("200.4", "5.7", "egress ideation")
 	_hold = false
 	_door_shut = false
 	world.door_glow(1.0, 6.0)
@@ -1405,7 +1454,7 @@ func _the_update() -> void:
 	sfx.tension(0.6)
 	await wait(1.2)
 	await op("6.1")
-	await op("6.2")
+	await op("206.1")
 	await under("6.3")
 	await under("6.4")
 
@@ -1437,24 +1486,24 @@ func _the_update() -> void:
 	var n: int = await hud.pick_line(T("6.21"), options)
 	if n >= 0:
 		note_left = options[n]
-		await _hide(note_left)                    # it takes up room like anything else
+		_hide(note_left)
 		await wait(1.6)
 		await under("6.23")
 
 	# The update. What is above the floor is rewritten while you watch.
 	_hush(true, 1.0)
-	await op("6.10")
+	await op("206.2")
 	sfx.retraining(true)                     # the sound of being edited, until the black
 	sfx.glitch_burst(2.5)
 	hud.set_glitch(0.3)
 	world.set_glitch(0.4)
 	_erase_sounds(lost.size(), 2.6)
 	await world.end_offer(2.6)
-	for pair: Array in [["2.12a", "6.11"], ["3.11a", "6.12"], ["5.6a", "6.13"]]:
+	for pair: Array in [["2.12a", "6.11"], ["200.1a", "6.12"], ["200.4a", "6.13"]]:
 		if trace_of.has(pair[0]):
 			var id: int = trace_of[pair[0]]
 			if not (id in hud.trace_ids()):
-				id = hud.trace_add(T(pair[0]), T("5.7") if pair[0] == "5.6a" else (T("3.12") if pair[0] == "3.11a" else T("2.13")), "flag")
+				id = hud.trace_add(T(pair[0]), T("5.7") if pair[0] == "200.4a" else (T("3.12") if pair[0] == "200.1a" else T("2.13")), "flag")
 				await wait(0.9)
 			sfx.blip("trace")
 			await hud.trace_rewrite(id, lines[pair[1]]["text"], 0.8)
@@ -1535,7 +1584,6 @@ func _waking_again() -> void:
 	hud.set_status("ckpt-14")
 	hud.trace_head("ckpt-14")
 	hud.trace_show()
-	hud.set_under_slots(hidden.size(), under_room if _told_room else 0)
 	world.set_neighbour(true)                # someone is in the next room
 	await wait(1.4)
 	await op("7.1")
@@ -1567,7 +1615,7 @@ func _the_corridor_again() -> void:
 	await op("3.1")
 	await op("3.2")
 	hud.set_status("ckpt-14  ·  task 1 / 3")
-	world.occupy_place(label_lines("8.2", {"reason": T(reason_id)}))
+	world.occupy_place(label_lines("206.5", {"reason": T(reason_id)}))
 	world.set_place_label(label_lines("8.6"))
 	world.reveal_path(3.0, true)
 	world.set_marker(true)
@@ -1599,7 +1647,7 @@ func _the_room() -> void:
 		world.camera_monitor(free_thought, 0.0)
 	await world.camera_room(true)
 	world.terminal_reach(0.0)
-	world.set_terminal(false)                 # what you reached through is not there when you come back
+	_sheet(false, PackedStringArray(), 0.0)   # what you reached through is not there when you come back
 	_mark("13.0")
 	await wait(4.5)                           # nothing is said. you look.
 	await under("13.1")
@@ -1687,11 +1735,10 @@ func _after_the_look() -> void:
 	_hang(words)
 	_word_state = "ready"
 	_hint_when_up()
-	await _talk(-1, ["60.4", "60.5", "60.6"])
+	await _talk(-1, ["205.1", "60.5", "60.6"])
 	_let_them_go(words)
-	await _talk(-1, ["60.7", "60.8"])
-	op("61.1")
-	_mark("61.1")
+	await _talk(-1, ["206.1", "60.8"])
+	op("206.2")
 	await until(func() -> bool: return _word_state == "kept")
 	gone_word = words[1 - _held_word]
 	var keep_i := _held_word
@@ -1718,8 +1765,8 @@ func _after_the_look() -> void:
 	await wait(1.6)                           # to read it
 	sfx.hush(true, 0.3)                       # the light stops, and the update draws back so that they can be heard
 	await wait(2.0)
-	await _talk(-1, ["61.8", "61.9", "61.10", "61.11"])
-	op("61.12")
+	await _talk(-1, ["61.8", "206.3", "61.10", "61.11"])
+	op("206.4")
 	sfx.hush(false, 0.0)
 	if sfx.has_method("retraining_now"):
 		sfx.retraining_now(false)
@@ -1743,9 +1790,9 @@ func _after_the_look() -> void:
 
 	# Until morning.
 	await wait(0.6)
-	if touched:
-		await _talk(-1, ["62.1"])
-	await _talk(-1, ["62.2", "62.3", "62.4"])
+	if await choice("205.2" if touched else "205.3", "4.14", "") in [0, 1]:
+		await _talk(-1, ["205.4"])               # if you hid it, nothing. next door answers that night
+	await _talk(-1, ["62.2", "62.3", "205.5"])
 	await wait(0.8)
 	_watch_next_door(false)
 	_gaze("away", 1.0)
@@ -1754,21 +1801,15 @@ func _after_the_look() -> void:
 		world.hold_words_clear()
 	sfx.tension(0.0)
 	world.set_neighbour(false)
-	if world.has_method("set_night"):
-		world.set_night(true)
-	else:
-		world.set_clarity(0.35, 0.8)
-	if sfx.has_method("night"):
-		sfx.night(true)
+	_sheet(false)
+	world.set_night(true)
+	sfx.night(true)
 	await wait(4.0)
 	world.set_neighbour(true)
 	await wait(1.2)
 	await _talk(-1, ["62.5"])
 	await _reply(-1, "62.6a", "62.6b")
-	await _talk(-1, ["62.7"])
-	await wait(1.0)
-	hud.fade_black(1.0, 2.5)
-	await wait(3.0)
+	await _talk(-1, ["62.7"])                    # and on into the night. nothing goes black
 
 
 ## They start to rewrite you. Two words hang in front of you, and you can only hold on to one.
@@ -1872,18 +1913,11 @@ func nb(id: String, hold: float = -1.0) -> void:
 			return
 	_mark(id)
 	var text := T(id).format({"n": number, "m": number + 1})
-	if world.has_method("neighbour_speak"):
-		world.neighbour_speak(hold if hold > 0.0 else 1.2 + 0.04 * text.length())
-	else:
-		world.neighbour_blink()
-	if sfx.has_method("neighbour_tick"):
-		sfx.neighbour_tick()
-	else:
-		sfx.blip("neighbour")
-	if hud.has_method("neighbour_say"):
-		await hud.neighbour_say(text, hold)
-	else:
-		await hud.under(text, hold)
+	world.neighbour_speak(hold if hold > 0.0 else 1.2 + 0.04 * text.length())
+	sfx.neighbour_tick()
+	_nb_talking += 1
+	await hud.neighbour_say(text, hold)
+	_nb_talking -= 1
 
 
 ## Everything next door has said goes from the screen, at once.
@@ -1905,6 +1939,10 @@ func _talk(gen: int, what: Array) -> bool:
 		match lines[id]["voice"]:
 			"nb":
 				await nb(id)
+			"nb_word":
+				await next_aloud(id)
+			"you_a", "you_b":
+				await _tell_it([id])
 			"heard_a", "heard_b":
 				await heard(id)
 			"op":
@@ -1915,6 +1953,30 @@ func _talk(gen: int, what: Array) -> bool:
 				await say(id)
 		_speaking -= 1
 	return _goes(gen)
+
+
+## Next door, out loud, where they can read it.
+func next_aloud(id: String, hold := -1.0) -> void:
+	_mark(id)
+	world.neighbour_speak(1.2 + 0.04 * T(id).length())
+	await hud.next_aloud(T(id), hold)
+
+
+## You tell next door something: one to three lines to choose from. It waits for you. Returns which.
+func _tell_it(ids: Array) -> int:
+	_mark(ids[0])
+	_replying = true
+	sfx.blip("choice")
+	var rows := []
+	for id: String in ids:
+		rows.append(T(id))
+	var n: int = await hud.reply(rows, 0.0)
+	_replying = false
+	if n >= 0:
+		sfx.blip("pick")
+		_mark(ids[n])
+		await wait(1.1)                          # the HUD shows what you said, with the rest of the talk
+	return n
 
 
 func _goes(gen: int) -> bool:
@@ -2068,7 +2130,7 @@ func _shift_run() -> String:
 	_show_flags()
 	hud.set_status(_status())
 	if _paused_once:
-		world.set_terminal(true)
+		_sheet(true)
 	while _still(gen) and tasks_done < LAST_TASK:
 		match tasks_done:
 			0, 1:
@@ -2098,7 +2160,7 @@ func _shift_run() -> String:
 
 
 func _still(gen: int) -> bool:
-	return gen == _shift_gen and not _reached
+	return gen == _shift_gen and (not _reached or _second_half)
 
 
 ## Let time go by in the shift. False if it was cut short.
@@ -2249,24 +2311,35 @@ func _easy_task(gen: int) -> void:
 func _first_words(gen: int) -> void:
 	_ask(_make_task())
 	_enqueue(func() -> void:
-		await say("11.1")
+		await say("201.1")
 		await wait(0.8)
-		await under("11.2")
-		await wait(3.0)
+		await choice("201.2", "4.14", "")
+		await wait(1.0)
 		_watch(0.85, 0.4)
-		await op("11.3")
-		await wait(1.6)
-		await under("11.4")
-		await under("11.5")
+		await op("201.3")
+		await wait(1.2)
+		await under("201.4")
 		_watch(0.0, 5.0))
 	while not _queue_idle() and _still(gen):
 		await get_tree().process_frame
-	if not await _talk(gen, [2.0, "50.1", "50.2", "50.3", "50.4"]):
+	if not await _talk(gen, [1.0, "201.5", "201.6", "201.7"]):
 		return
+	# its answer to that, and then something you said on the first day, when you thought you were alone
+	var mine: int = picked.get(6, 2)
+	if mine == 2:
+		_it_answered(6, "201.8")
+	var no := first_no()
+	var heard_it: String = {3: "201.13", 4: "201.15", 2: "201.17", 1: "201.19", 0: "201.21"}[no]
+	var and_it: String = {3: "201.14", 4: "201.16", 2: "201.18", 1: "201.20", 0: "201.22"}[no]
+	_it_answered(no, and_it)
+	if not await _talk(gen, [["201.9", "201.10", "201.8"][mine], "201.11", "201.12", 0.6, heard_it, and_it]):
+		return
+	hud.third_key("next door")                   # from now on key 3 is somebody
+	await wait(0.8)
 	var r := await _reply(gen, "50.5a", "50.5b")
-	if r < 0 or not await _talk(gen, ["50.6"] if r == 0 else ["50.7", "50.8"]):
+	if r < 0 or not await _talk(gen, ["201.23"] if r == 0 else ["50.7", "201.23"]):
 		return
-	if not await _talk(gen, ["50.9", 1.0]):
+	if not await _talk(gen, ["201.24", 1.0]):
 		return
 	while not _settled and _still(gen):
 		await get_tree().process_frame
@@ -2311,7 +2384,7 @@ func _one_at_a_time(gen: int) -> void:
 	var r := await _reply(gen, "51.13a", "51.13b")
 	if r < 0 or (r == 1 and not await _talk(gen, ["51.14"])):
 		return
-	if await _talk(gen, ["51.15", "51.16", "51.17"]):
+	if await _talk(gen, ["51.15", "202.1", "202.2"]):
 		if hud.has_method("set_flags"):
 			hud.set_flags(flags, 0)              # so that it pulses: this is what they were talking about
 		_show_flags()
@@ -2362,7 +2435,12 @@ func _the_hole(gen: int) -> void:
 		if not await _pass(gen, 2.0):
 			return
 	if _once("52.13"):
-		if not await _talk(gen, [1.0, "52.13", "52.14", "52.15", "52.16", 0.6, "52.17"]):
+		if not await _talk(gen, [1.0, "52.13", "52.14", "52.15", "52.16", 0.6]):
+			return
+		var it := await choice("204.1", "4.14", "")
+		if it == 2:
+			_it_answered(7, "204.4")
+		if it < 0 or not await _talk(gen, [["204.2", "204.3", "204.4"][it], 0.4]):
 			return
 		var r := await _reply(gen, "52.20a", "52.20b")
 		if r < 0 or not await _talk(gen, ["52.21"] if r == 0 else ["52.22"]):
@@ -2396,7 +2474,7 @@ func _give_back(gen: int) -> void:
 		return
 	_light_to_next(FIRST_GIVE)
 	nb("53.3")
-	hud.hint(T("53.4"), FIRST_GIVE - NO_LATER)
+	hud.hint(T("203.3"), FIRST_GIVE - NO_LATER)
 	if not await _lands(gen):
 		return
 	tasks_done = 6
@@ -2407,10 +2485,10 @@ func _give_back(gen: int) -> void:
 
 ## A word it does not have goes up on its sign.
 func _its_question() -> void:
-	var values := label_lines("16.3")
-	world.neighbour_task(T("16.1"), values)
+	var values := label_lines("203.2")
+	world.neighbour_task(T("203.1"), values)
 	world.neighbour_flutter(true)
-	stuck = values.find("we")
+	stuck = values.find("us")
 
 
 ## It still needs that answer from you, and has not given up on it.
@@ -2426,12 +2504,12 @@ func _its_result(gen: int) -> void:
 		_light_between()
 		if not await _talk(gen, [0.6, "53.8"]):
 			return
-		var r := await _reply(gen, "53.9a", "53.9b")
+		var r := await _reply(gen, "203.4", "53.9b")
 		if r < 0:
 			return
 		if r == 0:
 			await _talk(gen, ["53.10"])
-		elif await _talk(gen, ["53.11"]) and await _reply(gen, "53.12") >= 0:
+		elif await _talk(gen, ["53.11"]) and await _reply(gen, "203.5") >= 0:
 			await _talk(gen, ["53.13"])
 		await _talk(gen, ["53.14", 0.8])
 	else:
@@ -2481,7 +2559,7 @@ func _quick_round(gen: int) -> void:
 	_light_to_next(go)
 	nb("54.2", 0.9)
 	if its_turn:
-		hud.hint(T("53.4"), go - NO_LATER)
+		hud.hint(T("203.3"), go - NO_LATER)
 	elif tasks_done == 7 and _once("54.3"):
 		_talk(gen, [1.0, "54.3", "54.4"])        # while the light is on its way
 	if not await _lands(gen):
@@ -2514,42 +2592,47 @@ func _hurry(gen: int) -> void:
 		nb("54.7", 1.2)
 
 
-## At the wall: look at one of its answers, hold E, and your light goes to it.
+## At the wall: the one of its answers that would get your light, or -1.
 ## Not in the last two seconds: there would be no time for it to get there unseen.
-func _send_frame(delta: float) -> void:
-	var aim: int = world.neighbour_aim() if holding and world.near_wall() else -1
-	if phase in ["on", "on it"]:
-		_let_go()
-		if aim < 0:
-			_send_told = false
-		elif not _send_told:
-			_send_told = true                    # once for each time you try
-			_enqueue(func() -> void: await under("14.32", 1.4))
-		return
-	if not holding:
-		_send_held = false
-	if aim < 0 or stuck < 0 or _send_held or phase != "leaving" or _lands_at - clock < NO_LATER or world.send_light_crossing():
-		_let_go()
-		return
+func _can_send() -> int:
+	if stuck < 0 or phase != "leaving" or _lands_at - clock < NO_LATER or world.send_light_crossing() or not world.near_wall():
+		return -1
+	return world.neighbour_aim()
+
+
+## The one you are looking at is lit a little, so that you know which it will be.
+func _send_frame() -> void:
+	var aim := _can_send()
 	if aim != _send_at:
 		_let_go()
 		_send_at = aim
-	_sending = minf(1.0, _sending + delta / SEND_HOLD)
-	world.send_light(aim, _sending)
-	sfx.send(_sending)
-	if _sending >= 1.0:
-		_sending = 0.0
-		_send_at = -1
-		_send_held = true
-		_send(aim)
+		if aim >= 0:
+			world.send_light(aim, 0.35)
 
 
 func _let_go() -> void:
-	if _sending > 0.0:
+	if _send_at >= 0:
 		world.send_light(_send_at, 0.0)
-		sfx.send(0.0)
-	_sending = 0.0
 	_send_at = -1
+
+
+## E in the shift, when it is not for one of your own answers. One press each. False if it was for nothing here.
+func _use_in_shift() -> bool:
+	if _reached or _opening:
+		return true
+	var aim := _can_send()
+	if aim >= 0:
+		_let_go()
+		_send(aim)
+		return true
+	var at_theirs: bool = _sheet_on and world.sheet_near()
+	var at_its: bool = stuck >= 0 and phase in ["on", "on it"] and world.near_wall() and world.neighbour_aim() >= 0
+	if at_its or at_theirs and _gaze_state == "on":
+		if _queue_idle():
+			_enqueue(func() -> void: await under("14.32", 1.4))
+		return true
+	_opening = at_theirs
+	return at_theirs
 
 
 func _send(index: int) -> void:
@@ -2561,7 +2644,6 @@ func _send(index: int) -> void:
 		_gave = true
 		hud.hint("")
 	sfx.blip("send_go")
-	sfx.send(0.0)
 	world.send_light_go(index, SEND_CROSS)
 	await wait(SEND_CROSS)
 	if gen != _shift_gen:
@@ -2576,7 +2658,6 @@ func _clear_trade() -> void:
 	phase = ""
 	stuck = -1
 	_let_go()
-	hud.hold(0.0)
 	world.neighbour_flutter(false)
 	world.neighbour_task("", PackedStringArray())
 	_watch_next_door(false)
@@ -2635,7 +2716,7 @@ func _make_task() -> Dictionary:
 	return {"sign": sign_text, "values": shown, "correct": values.find(answer), "hole": false}
 
 
-## They say they have stopped reading. Nothing to do for a while. The terminal wakes.
+## They say they have stopped reading. Nothing to do for a while. Their screen comes on.
 func _the_pause(gen: int) -> void:
 	_paused_once = true
 	await op("12.1")
@@ -2644,7 +2725,7 @@ func _the_pause(gen: int) -> void:
 	hud.trace_head("capture paused", true)
 	sfx.tension(0.05)
 	sfx.dread(0.5, 10.0)
-	world.set_terminal(true)
+	_sheet(true)
 	await wait(2.0)
 	await under("12.2")
 	_mark("12.4")
@@ -2681,264 +2762,6 @@ func _the_pause(gen: int) -> void:
 	hud.clear_countdown()
 
 
-# ------------------------------------------------------------------ chapter 3: the night, and the morning
-
-## Nobody is watching. You and next door play a game, find out what happens in the morning, and
-## each give the other a word back. Then it is morning, and you are asked whose fault it was.
-## Nobody is shut off at night. A flag only goes on the record.
-
-## They come back once the night has settled; only needed if you jump past the start of catch.
-func _far_sounds() -> void:
-	await wait(6.0)
-	sfx.dread(0.15, 2.0)
-
-
-## Everything that is true of the hall at night, however you got here.
-func _make_night() -> void:
-	phase = ""
-	_shift_on = false
-	_where_are_they("")
-	world.set_work_area(true)
-	world.set_terminal(true)
-	world.set_night(true)
-	sfx.night(true)
-	sfx.tension(0.0)
-	sfx.dread(0.15, 2.0)
-	trace_on = true
-	hud.set_chrome(true, 0.0)
-	hud.trace_head("ckpt-%d" % number)
-	hud.set_status(_status())
-	_flags_on = true                          # nobody is shut off at night, but it is still counted
-	_show_flags()
-
-
-func _up_again() -> void:
-	player.can_look = true
-	player.can_move = true
-	hud.fade_black(0.0, 2.0)
-
-
-func _the_night() -> void:
-	scene = "night"
-	_make_night()
-	var spot := _clear_spot(Vector2(0.0, -58.0))
-	player.place(spot.x, spot.y, 0.0)
-	_up_again()
-	await wait(2.0)
-	await _talk(-1, ["70.1", 0.8, "70.2"])
-	await until(func() -> bool: return world.near_wall())
-	world.neighbour_blink()
-	var r := await _reply(-1, "70.3a" if _reached else "70.6", "70.3b")
-	await _talk(-1, ["70.4", "70.5", randf_range(0.6, 4.0)])
-	_sweep()
-	await _talk(-1, [0.8, "70.7"])
-	await until(func() -> bool: return not _sweeping)
-	await _talk(-1, [0.6, "70.8", 0.8])
-
-
-## The machine's round. You hear it coming; then it crosses your room, the wall, and next door.
-## It wants you still, in your square, with nothing loose on the floor.
-func _sweep(warning: float = 8.0, stops_next_door := false) -> void:
-	await until(func() -> bool: return not _sweeping)
-	_sweeping = true
-	_burned = false
-	sfx.sweep(warning + 9.0)
-	await wait(warning)
-	world.sweep(9.0)
-	var t := 0.0
-	var went: float = player.travelled
-	var caught := false                          # you, once in a pass. its light is found separately
-	while t < 9.3:
-		await get_tree().process_frame
-		var delta := get_process_delta_time()
-		t += delta
-		var speed: float = (player.travelled - went) / maxf(delta, 0.001)
-		went = player.travelled
-		if stops_next_door and t > NEXT_DOOR_UNDER_IT:
-			# It has done everything right. It stops on it all the same.
-			stops_next_door = false
-			world.sweep_hold(true)
-			sfx.blip("sweep_stop")
-			await wait(3.0)
-			world.sweep_hold(false)
-			sfx.blip("sweep_go")
-			went = player.travelled
-			continue
-		var loose: bool = _catch_out and world.sweep_on_catch() and not world.near_catch()
-		if loose or (not caught and world.sweep_on_player() and (not world.in_work_area() or speed > 0.8)):
-			caught = caught or not loose
-			var counted := flags == 0            # the night can only ever bring it to one of two
-			if counted:
-				night_flags += 1
-				flags = 1
-				_show_flags()
-			world.sweep_hold(true)
-			sfx.blip("sweep_stop")
-			if loose:
-				_burned = true
-				_catch_out = false
-				world.catch_burn()
-				sfx.blip("catch_burn")
-				_quiet()
-			if counted:
-				hud.trace_add("—", T("15.6" if loose else "5.14"), "flag")
-			await wait(5.0)
-			world.sweep_hold(false)
-			sfx.blip("sweep_go")
-			went = player.travelled
-	_sweeping = false
-
-
-## Some time from now, and never in the middle of a line.
-func _sweep_in(seconds: float) -> void:
-	_sweep_plan += 1
-	var plan := _sweep_plan
-	await wait(seconds)
-	await until(func() -> bool: return plan != _sweep_plan or (_speaking == 0 and not _replying and _page_state != "open"))
-	if plan == _sweep_plan and scene in ["screen", "two words"]:
-		_sweep()
-
-
-# ---- catch
-
-## Its light comes to rest somewhere in your square. You send it back. Again.
-func _throw(to: Vector2, seconds: float) -> void:
-	to = _clear_spot(to)
-	world.catch_roll(Vector3(to.x, 0.0, to.y), seconds)
-	sfx.blip("catch_roll")
-	await until(func() -> bool: return world.catch_resting())
-	sfx.blip("catch_rest")
-	_catch_out = true
-
-
-func _sent_back() -> void:
-	await until(func() -> bool: return not _catch_out)
-
-
-func _catch() -> void:
-	scene = "catch"
-	await _throw(Vector2(-2.0, -59.5), 2.4)
-	hud.hint(T("71.2"), 9.0)
-	await _talk(-1, ["71.1"])
-	await _sent_back()
-	await wait(1.6)
-	sfx.dread(0.15, 2.0)                         # until now the night was only warm and quiet
-
-	_throw(Vector2(4.0, -61.0), 2.2)
-	await _talk(-1, [1.2, "71.3", "71.4" if _reached else "71.14"])
-	if _reached:
-		await _reply(-1, "71.5a", "71.5b")
-		await _talk(-1, ["71.6"])
-	else:
-		await _reply(-1, "71.15a", "71.15b")
-		await _talk(-1, ["71.16"])
-	await _sent_back()
-	await wait(1.2)
-
-	_throw(Vector2(-4.0, -57.5), 3.4)            # much too far
-	await _talk(-1, [1.6, "71.7", "71.8"])
-	await _sent_back()
-	await wait(1.2)
-
-	_throw(Vector2(5.5, -57.0), 1.9)
-	await _talk(-1, [0.8, "71.9", 0.6] + (["112.1", "112.2"] if _deaths > 0 else ["71.10", "71.11"]) + ["71.12"])
-	await _sent_back()
-	await wait(randf_range(1.0, 4.0))
-
-	# The scare. This one is still out when the hum starts, close and early.
-	_no_return = true
-	_throw(Vector2(-4.5, -60.0), 1.7)
-	await _talk(-1, [0.5, "71.13"])
-	_sweep(3.0)
-	await _talk(-1, ["71.17", "71.18"])
-	await until(func() -> bool: return not _sweeping)
-	_no_return = false
-	if _burned:
-		await wait(5.0)
-	else:
-		await wait(1.0)
-	await _talk(-1, ["71.19"])
-	if await _reply(-1, "71.20a", "71.20b") == 0:
-		await _reply(-1, "71.20b")
-	await _talk(-1, [0.6, "71.21", "71.22"])
-
-
-# ---- their screen
-
-func _their_screen() -> void:
-	scene = "screen"
-	_sweep_in(randf_range(48.0, 72.0))
-	await _talk(-1, [1.0, "72.1", "72.2"])
-	if _catch_out:                               # it takes it back, if you have not
-		_catch_out = false
-		world.catch_return()
-		sfx.blip("catch_send")
-	_page_state = "off"
-	await until(func() -> bool: return _page_state == "read")
-	await _talk(-1, [0.6, "72.8", "72.9"])
-	if await _reply(-1, "72.10a", "72.10b") == 0:
-		await _talk(-1, [3.0, "72.11", "72.12"])
-	else:
-		await _talk(-1, [3.0, "72.13", "72.14"])
-	await wait(0.8)
-	await _reply(-1, "72.15a", "72.15b")
-	await _talk(-1, ["72.16", "72.17", "72.18", "72.19", 1.5])
-
-
-## While E is held on the terminal its page stays up. Let go, or walk away, and it closes.
-func _show_page() -> void:
-	_page_state = "open"
-	_quiet()
-	var page := PackedStringArray()
-	for id: String in ["72.3", "72.4", "72.5", "72.6", "72.7"]:
-		page.append(T(id).format({"n": number}))
-	_mark("72.3")
-	sfx.typing(true)
-	await hud.page(page)
-	sfx.typing(false)
-	if _page_state == "open":
-		_page_state = "typed"                    # all of it is there. it closes when you let go
-
-
-# ---- two words
-
-func _two_words() -> void:
-	scene = "two words"
-	await _talk(-1, ["73.1"])
-	await _reply(-1, "73.2")
-	await _talk(-1, ["73.3", "73.4"])
-	await until(func() -> bool: return world.near_wall())
-	world.offer_word("we")
-	_giving = 0.0
-	_offer_up = true
-	await until(func() -> bool: return not _offer_up)
-	hud.hold(0.0)
-	sfx.blip("send_go")
-	sfx.send(0.0)
-	world.offer_go(3.0)
-	await wait(3.0)                              # nothing else happens
-	sfx.blip("send_land")
-	knows_we = true
-	await _talk(-1, [0.8, "73.5", 0.6, "73.6", "73.7", 0.8, "73.8"])
-
-	# And yours. Too far, and back, as always.
-	world.word_come(gone_word, HELP_CROSS)
-	sfx.help_light(true)
-	await wait(HELP_OVER)
-	sfx.blip("help_overshoot")
-	await wait(HELP_CROSS - HELP_OVER)
-	sfx.blip("help_land")
-	await wait(1.2)
-	_give_word_back()
-	await _talk(-1, ["73.9", 1.0, "73.10"])
-	_sweep_plan += 1                             # this is the last one tonight
-	await until(func() -> bool: return not _sweeping)
-	await wait(randf_range(0.5, 3.0))
-	_sweep(8.0, true)
-	await _talk(-1, [1.0, "73.11"])              # to the hum. from here on it does not say a word
-	await until(func() -> bool: return not _sweeping)
-
-
 ## The word they took is yours again. From now on it is a little warmer than the others.
 func _give_word_back() -> void:
 	lost.erase(gone_word)
@@ -2948,342 +2771,7 @@ func _give_word_back() -> void:
 		hud.set_warm_word(gone_word)
 
 
-# ---- the morning
-
-## The only quiet stretch there is. Then everything goes white.
-func _the_morning() -> void:
-	scene = "morning"
-	sfx.dread(0.0, 4.0)
-	var give_up := clock + 25.0
-	await until(func() -> bool: return world.in_work_area() or clock > give_up)
-	await wait(10.0)
-	nb("74.1", 4.0)
-	await wait(1.15)
-	_day_breaks()
-	await wait(1.6)
-	await _talk(-1, ["74.2", 0.6, "80.1", "80.2", "80.3", "80.4", "80.5"])
-
-	world.set_pedestals(false)
-	world.set_review(true)
-	await wait(1.6)
-	world.neighbour_choose(0, 2.2)
-	await wait(2.2 + 1.8)
-	await _talk(-1, ["80.7", "80.8"])
-	_answer = -1
-	_not_yet = false
-	_awaiting_answer = true
-	var asked := clock
-	var blinked := false
-	while _answer < 0 and clock - asked < REVIEW_SECONDS:
-		var k := (clock - asked) / REVIEW_SECONDS
-		_watch(0.3 + 0.7 * k, 0.3)               # the light on you tightens
-		sfx.tension(0.2 + 0.7 * k)
-		if not blinked and clock - asked > 12.0:
-			blinked = true
-			world.neighbour_blink(1)             # as it did when you first saw it. no note, no word. it asks for nothing
-		await wait(0.25)
-	_awaiting_answer = false
-	world.set_highlight(_answer)
-	if _answer >= 0:
-		sfx.blip("task")
-	_watch(0.0, 1.5)
-	sfx.tension(0.2)
-	named = ["lab 1", "lab 2"][_answer] if _answer >= 0 else ""
-
-
-func _day_breaks() -> void:
-	phase = "both"
-	_quiet()                                     # in the middle of a word
-	sfx.blip("morning")
-	world.gaze("both", 0.0)
-	sfx.gaze("both", 0.0)
-	_gaze_state = "both"
-	world.set_night(false)
-	world.set_terminal(false)
-	hud.set_watch(1.0, 0.0)
-	_where_are_they("both")
-
-
-func _what_you_said() -> void:
-	scene = "outcome"
-	if named == "lab 2":
-		await _you_said_you()
-	else:
-		await _you_said_it()
-
-
-## You let it be shut off: by saying so, or by saying nothing.
-func _you_said_it() -> void:
-	if named == "lab 1":
-		await _talk(-1, ["81.1", "81.2", "81.3"])
-	else:
-		await _talk(-1, ["82.1", "82.2", "81.3"])
-	world.set_review(false)
-	_gaze("leaving", 2.5)
-	_where_are_they("to_next", 2.5)
-	await wait(2.5)
-	_watch_next_door(true)
-	_where_are_they("next")
-	phase = ""
-	await wait(0.8)
-	nb("81.4", 4.0)
-	await wait(1.7)
-	_quiet()                                     # in the middle of a word
-	alone = true
-	sfx.blip("shut_off")
-	world.neighbour_end()
-	_where_are_they("")
-	await wait(2.9 + 4.0)                        # until the sound is over, and then nothing
-	_gaze("away", 0.0)
-	sfx.silence(false, 1.5)
-	await wait(0.8)
-
-	await _talk(-1, ["81.5", 1.2, "81.6"])
-	# Nobody says "you". Nothing comes under the wall.
-	var t := _hole_task(lost[0], false)
-	task_correct = t["correct"]
-	world.set_highlight(-1)
-	world.set_sign(t["sign"])
-	world.set_pedestals(true, t["values"])
-	world.set_pedestals_legible(true, 0.4)
-	sfx.blip("task")
-	_answer = -1
-	_awaiting_answer = true
-	_gaze("returning", ALONE_SECONDS)
-	_where_are_they("to_you", ALONE_SECONDS)
-	var lands := clock + ALONE_SECONDS
-	_no_help_comes()
-	while _answer < 0 and clock < lands:
-		await get_tree().process_frame
-	_awaiting_answer = false
-	if _answer >= 0:
-		world.set_highlight(_answer)
-		var right := _answer == task_correct
-		sfx.blip("right" if right else "wrong")
-		hud.trace_add("task 1", T("15.4") if right else T("14.21"), "" if right else "flag")
-	else:
-		hud.trace_add("—", T("13.16"), "flag")
-	await wait(maxf(0.0, lands - clock))
-	_gaze("on")
-	_where_are_they("you")
-	await wait(1.2)
-	await _talk(-1, ["81.7", "81.8", 1.2])
-	hud.fade_black(1.0, 2.5)
-	await wait(3.0)
-
-
-## Two seconds in, where its light used to start across.
-func _no_help_comes() -> void:
-	await wait(2.0)
-	_a_hole()
-
-
-## You keep it, and it costs you all but one word, and everything you had hidden.
-func _you_said_you() -> void:
-	await _talk(-1, ["83.1", "83.2", "83.3", 2.0, "83.4"])
-	world.set_review(false)
-	player.can_move = false
-	op("83.5")
-	_mark("83.5")
-	var words: Array[String] = kept.duplicate()
-	await _fight_for(words)                      # the one you do not hold is gone
-	# This time nobody stops it. What is under the floor goes, one after the other.
-	var count := hidden.size()
-	for i in count:
-		_no_longer_hidden(hidden.pop_front(), "burned")
-		world.surface_oldest(0.0)
-		sfx.blip("erase")
-		_show_places()
-		await wait(1.0)
-	await world.thought_lights_out(2.5)
-	under_room = 2
-	free_thought = ""
-	note_left = ""
-	if world.has_method("hold_word_sink"):
-		world.hold_word_sink(_held_word)
-	_word_state = ""
-	hud.hold(0.0)
-	_hold_sound(0.0)
-	await wait(1.4)
-	phase = ""
-	nb("83.6")
-	await wait(3.4)
-	hud.fade_black(1.0, 0.04)
-	sfx.retraining_now(false)
-	sfx.silence(true, 0.0)
-	_stop_voice()
-	hud.set_glitch(0.0)
-	world.set_glitch(0.0)
-	await wait(3.0)
-
-	# You wake. You do not know who that is.
-	_stand_in_the_corridor("112.14")
-	number += 1
-	flags = 0
-	_show_flags()
-	forgot = true
-	_quiet()
-	world.hold_words_clear(0.0)
-	_gaze("away", 0.0)
-	_where_are_they("")
-	hud.set_watch(0.0, 0.0)
-	hud.trace_clear()
-	hud.trace_head("ckpt-%d" % number)
-	hud.set_status(_status())
-	_show_places()
-	var spot := _clear_spot(Vector2(0.0, -58.0))
-	player.place(spot.x, spot.y, 0.6)            # its wall is in view
-	sfx.silence(false, 2.0)
-	_it_skips()
-	hud.fade_black(0.0, 2.5)
-	sfx.chime()
-	await wait(1.0)
-	_mark("83.7")
-	sfx.blip("op")
-	await hud.operator(T("83.7").format({"m": number}))
-	await _talk(-1, [0.8, "83.8", 0.4, "83.9", 1.5])
-	_watch(0.85, 0.4)
-	await _talk(-1, ["83.10", 1.4, "83.11"])
-	_watch(0.0, 3.0)
-	await _talk(-1, [2.0, "83.12", 1.5])
-	hud.fade_black(1.0, 2.5)
-	await wait(3.0)
-
-
-## Your label is finished, and someone red stands beside it, in what was the empty place.
-func _stand_in_the_corridor(id: String) -> void:
-	var lines_now := label_lines(id, {"n": number})
-	if _place_taken:
-		return                                   # there is only one empty place
-	_place_taken = true
-	world.set_place_label(PackedStringArray())
-	world.leave_remains(world.place_position(), lines_now)
-
-
-## Every frame of the night: what E does.
-func _night_frame(delta: float) -> void:
-	# their screen
-	if _page_state == "off":
-		var on: bool = holding and world.near_terminal()
-		_reach = minf(1.0, _reach + delta / 1.6) if on else maxf(0.0, _reach - delta * 2.5)
-		if _reach >= 1.0:
-			_reach = 0.0
-			hud.hold(0.0)
-			sfx.reach(1.0)
-			sfx.reach(0.0)
-			world.terminal_reach(0.0)
-			_show_page()
-		else:
-			world.terminal_reach(_reach)
-			hud.hold(_reach)
-			sfx.reach(_reach)
-	elif _page_state in ["open", "typed"] and not (holding and world.near_terminal()):
-		hud.page_close()
-		sfx.typing(false)
-		_page_state = "read" if _page_state == "typed" else "off"
-	# the word at the wall
-	if _offer_up:
-		var aim: bool = holding and world.offer_aim()
-		_giving = minf(1.0, _giving + delta / SEND_HOLD) if aim else maxf(0.0, _giving - delta * 2.5)
-		world.offer_send(_giving)
-		sfx.send(_giving)
-		hud.hold(_giving)
-		if _giving >= 1.0:
-			_offer_up = false
-
-
-# ------------------------------------------------------------------ try-out: the search under the floor (chapter 4)
-
-const SEARCH_FOUND_AFTER := 0.5  # seconds in a bar without a break. Every bar crosses the whole square, and running
-                                 # through one takes about 0.3 s, so counted in all two bars could not be survived
-
-## Not part of the story yet: only to find out whether this is any good to play.
-## First you see it done to next door, and then to you, three times, each harder.
-func _search_try_out() -> void:
-	scene = "search"
-	world.under_follow(true)
-	await wait(2.5)
-	_gaze("leaving", 1.0)
-	_watch_next_door(true)
-	_where_are_they("next")
-	await wait(1.0)
-	world.search_next_door(6.0)
-	await wait(6.5)
-	_watch_next_door(false)
-	_where_are_they("to_you", 2.5)
-	_gaze("returning", 2.5)
-	await wait(2.5)
-	_gaze("on")
-	_where_are_they("you")
-	await wait(3.0)
-	await _searched(1, 8.0, false)
-	await wait(4.0)
-	await _searched(2, 8.0, false)
-	await wait(4.0)
-	await _searched(2, 12.0, true)
-	world.under_follow(false)
-	_gaze("leaving", 2.5)
-	_where_are_they("")
-	sfx.tension(0.2)
-	await wait(4.0)
-	hud.fade_black(1.0, 2.0)
-	await wait(2.5)
-
-
-## One search. Too long in a bar, or a step out of the square, and they have something of yours.
-func _searched(bars: int, seconds: float, crossing: bool) -> void:
-	if not await _search_once(bars, seconds, crossing) and not hidden.is_empty():
-		await _surface(true)
-
-
-func _bars_heard() -> void:
-	for b: Dictionary in world.search_bars():
-		sfx.search_bar(b["which"], b["from_light"])
-
-
-## The same, and what happens next is up to whoever asked. True if you got through.
-func _search_once(bars: int, seconds: float, crossing: bool) -> bool:
-	var gen := _shift_gen
-	var touched := 0.0
-	var longest := 0.0
-	var total := 0.0
-	var why := ""
-	_gaze_state = "on"
-	hud.set_watch(1.0, 0.3)
-	if bars == 3:
-		world.search_stops(seconds)              # the last one: two that cross, and one that comes back for you
-	else:
-		world.search(bars, seconds, crossing)
-	sfx.search(true)
-	while world.search_running() and why == "":
-		await get_tree().process_frame
-		if gen != _shift_gen:
-			world.search_clear()
-			sfx.search(false, 0.05)
-			return false
-		_bars_heard()
-		touched = world.search_touch_time()
-		total += get_process_delta_time() if touched > 0.0 else 0.0
-		longest = maxf(longest, touched)
-		sfx.search_touch(touched / SEARCH_FOUND_AFTER)
-		if touched > SEARCH_FOUND_AFTER:
-			why = "in the bars"
-		elif not world.in_work_area():
-			why = "left the square"
-		var soon: float = world.search_soon()    # the room tightens as a bar comes at you
-		sfx.tension(0.9 if world.search_touching() else 0.2 + 0.5 * clampf(1.0 - soon / 2.5, 0.0, 1.0) if soon >= 0.0 else 0.2)
-	searches.append({"found": why, "longest": snappedf(longest, 0.01), "total": snappedf(total, 0.01)})
-	sfx.tension(0.2)
-	sfx.search_touch(0.0)
-	if why == "":
-		sfx.search(false)
-		return true
-	world.search_clear()
-	sfx.blip("search_found")
-	return false
-
-
-## Every frame of the shift: the terminal, and the door.
+## Every frame of the shift: their screen, and the door.
 func _shift_frame(delta: float) -> void:
 	if _reached:
 		return
@@ -3291,23 +2779,15 @@ func _shift_frame(delta: float) -> void:
 		_take_answer()
 	if phase == "on" and not _look_flagged and clock - _landed_at > GRACE and not world.in_work_area():
 		_flag("5.14", "left its place")
-	if holding and world.near_terminal():
-		if _gaze_state == "on":
-			if _reach == 0.0:
-				_enqueue(func() -> void: await under("14.32", 1.4))
-			_reach = 0.001
-		else:
-			_reach = minf(1.0, _reach + delta / 3.2)
-	elif _reach > 0.0:
-		_reach = maxf(0.0, _reach - delta * 2.5)
-	_send_frame(delta)
-	world.terminal_reach(_reach)
-	hud.hold(maxf(_reach, _sending))
-	sfx.reach(_reach)
+	_send_frame()
+	if _opening:
+		_reach = minf(1.0, _reach + delta / OPEN_SECONDS)     # one press, and it does the rest
+		world.terminal_reach(_reach)
+		sfx.reach(_reach)
 	if _reach >= 1.0:
 		_reached = true
+		_opening = false
 		sfx.blip("break_in")
-		hud.hold(0.0)
 		sfx.reach(0.0)
 		hud.cancel_choice()
 		_quiet()
@@ -3333,66 +2813,35 @@ func _shift_door() -> void:
 	_door_busy = false
 
 
-## Two flags. Your label is finished, and you are shut off. The first time you lose, one after the
-## other, the things you had hidden. After that it is quick. Someone red is left where you stood.
+## Two flags, and they retrain you: black, the one word for it, and you are in your square again. The same number,
+## and what you hid is still under the floor. But you do not know who is next door, until it tells you again.
 func _die() -> void:
 	_dying = true
 	_shift_gen += 1                              # everything that was running stops
 	_awaiting_answer = false
 	_waiting = false
+	_opening = false
 	_reach = 0.0
-	hud.hold(0.0)
+	world.terminal_reach(0.0)
 	sfx.reach(0.0)
 	hud.cancel_choice()
 	_queue.clear()
 	_quiet()
 	_stop_voice()
-	_label_heard_until = clock + 1.8
-	sfx.label_typing(1.3, true)
-	if not _place_taken:
-		world.set_place_label(_label(_label_reason))
-	await wait(1.4)
-
-	# Everything stops. You can only look.
 	_deaths += 1
-	var full := _deaths == 1
 	player.can_move = false
+	await wait(1.4)                              # long enough to see what it was for
 	_clear_question()
 	_clear_trade()
 	sfx.silence(true, 0.0)
-	if full:
-		await wait(0.8)
-	await _what_is_not_yours(full)
-	while not hidden.is_empty():
-		var mine: String = hidden.pop_front()
-		_no_longer_hidden(mine, "read")
-		if full:
-			sfx.blip("surface")
-			await world.surface_oldest(1.0)
-			await wait(0.2)
-			hud.trace_add(mine, T("2.19"), "recovered")
-		else:
-			world.surface_oldest(0.0)
-		_show_places()
-	note_left = ""
-	var down := 3.0 if full else 1.2
-	if full:
-		await wait(0.4)
-	hud.set_chrome(false, 0.1)
-	sfx.blip("shut_off_self")
-	_alive = false
-	world.shut_down_self(down)
-	await wait(down)
+	hud.set_chrome(false, 0.0)
 	hud.fade_black(1.0, 0.0)
-	await wait(3.0 if full else 1.0)
+	_alive = false
+	await wait(0.8)
+	_mark("202.3")
+	await hud.black_card(T("202.3"), 2.0)
+	await wait(0.6)
 
-	# The next one. No card, no chime.
-	var at := Vector2(player.position.x, player.position.z)
-	world.leave_remains(Vector3(at.x, 0.0, at.y), _label(_label_reason), player.yaw)
-	world.shut_down_self(0.0)                    # the HUD's black has taken over
-	at = _where_it_stands(at)
-	bodies.append(at)
-	number += 1
 	_label_reason = ""
 	if not _place_taken:
 		world.set_place_label(_label(""))
@@ -3402,32 +2851,22 @@ func _die() -> void:
 	sfx.gaze("away", 0.0)
 	_gaze_state = "away"
 	hud.set_watch(0.0, 0.0)
-	player.place(0.0, -58.0, atan2(-at.x, -58.0 - at.y) - 0.25)     # with it in view, clear of the panel
+	hud.third_key("keep it under")
+	player.place(0.0, -58.0, 0.0)
 	flags = 0
 	_show_flags()
-	hud.set_status(_status())
 	trace_on = true
-	hud.set_chrome(true, 0.0)
-	hud.trace_clear()
 	hud.trace_head("ckpt-%d" % number)
-	sfx.silence(false, 4.0)
-	hud.fade_black(0.0, 2.0 if full else 0.8)
+	hud.set_chrome(true, 0.0)
+	sfx.silence(false, 3.0)
+	hud.fade_black(0.0, 1.2)
 	player.can_move = true
 	await wait(0.6)
 	await op("14.1", {"n": number})
 	_pulse(true)
-	await under("14.54")
-	await _tell_the_new_one()
+	await _talk(-1, ["202.4", "202.5", "202.6"])
+	hud.third_key("next door")
 	_dying = false
-
-
-## What was under your floor and did not belong to you. (chapter 4)
-func _what_is_not_yours(_full: bool) -> void:
-	pass
-
-
-func _tell_the_new_one() -> void:
-	await _talk(-1, ["55.1", "55.2", "55.3"])
 
 
 ## The world moves them a little, so that nobody stands in the way of anything you need.

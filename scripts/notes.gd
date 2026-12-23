@@ -3,7 +3,8 @@ extends CanvasLayer
 ##
 ## Press N while playing. The game stops, you type what you think, and Enter saves
 ## it next to the line that was on screen, then the game carries on.
-## Notes are added to the end of playtest_notes.md in the project folder.
+## Notes are added to the end of playtest_notes.md in the project folder. A built game has no such
+## folder to write to, so there the key, its line on the title card and the reminder are gone.
 
 signal closed(saved: bool)
 
@@ -119,12 +120,17 @@ func _ready() -> void:
 	column.add_child(help)
 
 
+## Only when the game runs from the project folder.
+static func allowed() -> bool:
+	return not OS.has_feature("template")
+
+
 func is_open() -> bool:
 	return _open
 
 
 func set_tip(on: bool) -> void:
-	_tip.visible = on
+	_tip.visible = on and allowed()
 
 
 func set_text(text: String) -> void:
@@ -132,7 +138,7 @@ func set_text(text: String) -> void:
 
 
 func open() -> void:
-	if _open:
+	if _open or not allowed():
 		return
 	_open = true
 	_was_paused = get_tree().paused

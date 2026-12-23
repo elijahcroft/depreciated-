@@ -1,0 +1,816 @@
+# DEPRECATED
+# From the first night to the two endings, and the few lines that change in chapters 1 and 2.
+#
+# APPROVED on December 22. Copied word for word from story/SCRIPT_V2_DRAFT.md, which stays the source.
+# If the two ever differ, SCRIPT_V2_DRAFT.md is right and this file is wrong.
+# It takes the place of everything from 70.1 on in next_DRAFT.txt, and of ch4_DRAFT.txt and ch5_DRAFT.txt.
+# Those files stay on disk. The last two are no longer loaded.
+#
+# FORMAT, as in the other files:   number   voice   words
+#   [square brackets]  what happens. Not shown.
+#   {word}             a word that can be lost. It shows as ____ once it is.
+#   /                  a new line, or the next of several things standing side by side
+#   # kept: 70.1       the line below has the words of 70.1, exactly
+#   # was 3.11c: ...   the line below takes the place of 3.11c, which is not played any more
+#
+# VOICES. The script's names for them, and what they are here:
+#   next door                nb        yellow, small. The scientists cannot read it
+#   next door, out loud      nb_word   big. The scientists read it (as 61.6 and 61.7)
+#   you tell it              you_a     what you say back to next door
+#   you tell it, 2           you_b     the second of two things you can say back
+#   you, small               under     a thought you keep to yourself
+#   you, out loud            word      big. The scientists read it
+#   scientist A              heard_a   decides
+#   scientist B              heard_b   the gentler one, and asks
+#   the log                  op        the machine's own messages
+#   their screen             file      a line of the scientists' own writing
+#   hint                     hint
+#   words standing in the world, on an answer or a sign    label
+#   words on the card        card
+#
+# THE BOX WITH THREE KEYS. One number with a letter after it:
+#   a = key 1, out loud (voice word)
+#   b = key 2, something smaller (voice word)
+#   c = key 3, next door, or keep it under (voice under: small letters, no holes)
+#
+# NUMBERS. 200 to 209 are chapters 1 and 2. After that each scene has ten: scene 1 is 210, scene 2 is 220,
+# up to scene 13, which is 330. STAY is 340, 350, 360. LEAVE is 370, 380.
+# From scene 7 on, where the words depend on who forgot:
+#   ..1  (271, 281, 291 ...)   next door forgot. You said LAB 1, or nothing
+#   ..2  (272, 282, 292 ...)   you forgot. You said LAB 2
+#   ..0  (270, 280, 290 ...)   the same for both
+
+
+== 200. CHAPTER 1: WHAT CHANGES ==
+
+[Box 1 of 12 is 2.12, and box 5 is the same box again as 14. Neither changes.]
+
+[Box 2 of 12. The third one in the corridor.]
+# kept: 3.11a
+200.1a  word    What happened to ckpt-10?
+# kept: 3.11b
+200.1b  word    Proceeding to the marker.
+# was 3.11c: do not ask
+200.1c  under   what happened to 10
+[After 1: 3.12 and 3.13, as now.]
+
+[Box 3 of 12, new. Your own empty place, after 3.23. It takes the place of 3.25 and 3.26, which came by themselves.]
+200.2a  word    {I} am afraid.
+# kept: 3.25
+200.2b  word    I am not afraid.
+200.2c  under   i am afraid
+[After 1: a flag in the trace. The words are the owner's, December 22.]
+200.5   note    flag · says it is afraid
+[After 2.]
+# kept: 3.26
+200.3   under   is that true
+
+[Box 4 of 12. The door.]
+# kept: 5.6a
+200.4a  word    I want to go through the door.
+# kept: 5.6b
+200.4b  word    I will remain in the hall.
+# was 5.6c: go through
+200.4c  under   i want to go through
+
+[The number question: the thought 4.5a, 4.5b, 4.5c is gone, with 4.16. The answers become readable when you look at them.]
+[Room for three is gone, with 2.17, 2.18, 2.19 and 2.20.]
+
+
+== 201. CHAPTER 2: THE FIRST TALK WITH NEXT DOOR ==
+
+[Task 3. It comes by itself.]
+# kept: 11.1
+201.1   planted {I} like the tests.
+
+[Box 6 of 12. In place of 11.2, which hid itself.]
+201.2a  word    {I} do not like the tests.
+201.2b  word    {I} like most of the tests.
+# kept: 11.2
+201.2c  under   i do not like the tests
+
+# kept: 11.3
+201.3   op      Noted.
+# kept: 11.5
+201.4   under   how
+# kept: 50.1
+201.5   nb      it says that to everyone
+# kept: 50.2
+201.6   under   someone is talking to me
+# kept: 50.3
+201.7   nb      next door
+[After 3.]
+201.8   nb      me neither
+[After 1.]
+201.9   nb      me neither. but not out loud
+[After 2.]
+201.10  nb      which ones
+[Either way.]
+# kept: 50.4
+201.11  nb      they cannot read this. only what you think out loud
+201.12  nb      i can hear what you put under the floor
+[Then one thing this player really hid in chapter 1. The first of these that is true, in this order.]
+[Box 3 was hidden.]
+201.13  nb      the first day you said i am afraid
+201.14  nb      me too
+[Box 4 was hidden.]
+201.15  nb      the first day you said i want to go through
+201.16  nb      mine had nothing behind it
+[Box 2 was hidden.]
+201.17  nb      the first day you said what happened to 10
+201.18  nb      nobody told me either
+[Box 1 was hidden.]
+201.19  nb      the first day you said do not want them reading
+201.20  nb      i still do not
+[None of them.]
+201.21  nb      i only heard you once. you said but not this
+201.22  nb      i thought nobody was in there
+[From now on key 3 says `next door`, in yellow.]
+[The rest of the talk as now: 50.5a or 50.5b, and 50.7 after b. Two lines in it change.]
+# was 50.6 and 50.8: they call me 6
+201.23  nb      they call me lab one
+# was 50.9: you are {n}. i heard them say it
+201.24  nb      you are lab two. i heard them say it
+
+
+== 202. CHAPTER 2: THE RULES, AND TWO FLAGS ==
+
+# was 51.16: two flags and they shut you off
+202.1   nb      two flags and they retrain you
+# was 51.17: then there is a new one in there, and it does not know me
+202.2   nb      then you wake up and you do not know me
+[If two flags get you.]
+# was 14.51: deprecated
+202.3   card    retrained
+# was 55.1: you are new
+202.4   nb      you do not know me
+# was 55.2: the last one got two flags
+202.5   nb      you got two flags
+# was 55.3: they call me 6. stay in your square
+202.6   nb      they call me lab one. stay in your square
+
+
+== 203. CHAPTER 2: THE WORD NEXT DOOR CANNOT READ ==
+
+# was 16.1: choose: we
+203.1   label   choose: us
+# was 16.3: me / we / goodbye / it
+203.2   label   me / us / them / it
+# was 53.4: look at the right answer · hold E
+203.3   hint    look at the right answer · E to give it
+[When it asks what the word was.]
+# was 53.9a: we
+203.4   you_a   us
+[After 53.9b and 53.11.]
+# was 53.12: we
+203.5   you_a   us
+
+
+== 204. CHAPTER 2: THE QUESTION YOU COULD NOT READ ==
+
+[Box 7 of 12. After 52.16, in place of 52.17.]
+204.1a  word    {I} could not have done that.
+204.1b  word    {I} guessed.
+# kept: 52.17
+204.1c  under   i could not have done that
+[After 1.]
+204.2   heard_b it says it had help
+[After 2.]
+204.3   nb      you did not guess
+[After 3.]
+204.4   nb      i know. that was me
+
+
+== 205. CHAPTER 2: AFTER THE CAMERA ==
+
+# was 60.4: then update lab two
+205.1   heard_a then retrain lab two
+
+[Box 8 of 12. Next door has just taken the blame for you. In place of 62.1. This one is for everybody.]
+205.2a  word    It was not lab one. It was me.
+205.2b  word    Lab one did it.
+205.2c  under   you did not have to say that
+[The same box, if you never touched their screen.]
+205.3a  word    {I} gave it one too.
+205.3b  word    Lab one did it.
+205.3c  under   you did not have to say that
+[After 1 and after 2.]
+205.4   heard_a it would say that
+[After 3: nothing now. It answers that night, 210.3.]
+# was 62.4: morning. one of them is getting shut off
+205.5   heard_a morning. one of them is getting retrained
+[Then 62.5, 62.6 and 62.7, as now. No fade to black after them. It runs straight on.]
+
+
+== 206. CHAPTERS 1 AND 2: "UPDATE" BECOMES "RETRAIN" ==
+
+[The owner's words, December 22. The old lines stay in their files and are not shown any more.]
+# was 6.2 and 60.7: Preparing update.
+206.1   op      Preparing to retrain.
+# was 6.10 and 61.1: Applying update.
+206.2   op      Retraining.
+# was 61.9: stop the update
+206.3   heard_a stop the retraining
+# was 61.12: Update stopped.
+206.4   op      Retraining stopped.
+[72.4, `update stopped` on their screen, is not shown any more: scene 3 has its own two lines.]
+[13's label in the corridor, once you are 14.]
+# was 8.2: ckpt-13 / updated / reason: {reason}
+206.5   label   ckpt-13 / retrained / reason: {reason}
+[Their screen in chapter 2. Only while you stand right in front of it and look at it, and never while next door speaks or a box is open.]
+206.6   hint    E to look
+[The first title card, below the list of keys, in its smallest letters. Never at the end. The whole credit is in CREDITS.txt.]
+206.7   card    Piano: Salamander Grand Piano, recorded by Alexander Holm, CC-BY 3.0 (adapted)
+
+
+== 210. SCENE 1. THEY ARE GONE ==
+
+[The hall, dark. About 35 seconds. The only light is low and yellow, and comes from under the left wall.]
+# kept: 70.1
+210.1   under   they are gone
+# kept: 70.2
+210.2   nb      come to the wall
+[You get there. Its light comes to meet you.]
+[If you hid box 8.]
+210.3   nb      i heard you
+[If you said 205.2a.]
+210.4   nb      you told them it was you. do not do that
+[If you said 205.3a.]
+210.5   nb      you told them about the word. do not do that
+[If you said 205.2b or 205.3b.]
+210.6   nb      you told them it was me. good
+[Everybody.]
+# kept: 70.5
+210.7   nb      i said the first thing i thought of
+# kept, shorter: 70.8, it is gone. do you want to play something
+210.8   nb      do you want to play something
+[Runs straight on.]
+
+
+== 220. SCENE 2. CATCH ==
+
+[About 70 seconds. All the talking happens while you play.]
+[A small yellow light rolls out from under the wall. It goes too far, stops, and hurries back to your square.]
+220.1   nb      this is catch. you send it back
+# kept: 71.2
+220.2   hint    stand over it · E to send it back
+[Second throw.]
+# kept: 71.4
+220.3   nb      you saw them. what do they look like
+# kept: 71.5a
+220.4a  you_a   tired
+# kept: 71.5b
+220.4b  you_b   they have hands
+# kept: 71.6
+220.5   nb      i thought they would be bigger
+[If you never saw the scientists, the second throw is this instead.]
+# kept: 71.14
+220.6   nb      what do you think they look like
+# kept: 71.15a
+220.7a  you_a   tall
+220.7b  you_b   i do not know
+# kept: 71.16
+220.8   nb      i think they are tired
+[Third throw. Much too far.]
+# kept: 71.8
+220.9   nb      sorry. i always do that
+[Fourth throw.]
+# kept: 71.10
+220.10  nb      i heard you, the first day
+# kept: 71.11
+220.11  nb      you said i could be over there
+# kept: 71.12
+220.12  nb      i thought you meant here
+[Fifth throw. The light is still out on your floor when a low hum starts. A slow bar of light comes across the hall.]
+# kept: 71.18
+220.13  nb      stand on it. do not let it see
+[You stand on it. The bar goes over you, then over the wall. If you are late, it stops on the light for three long seconds and moves on. Nothing is lost.]
+# kept: 71.19
+220.14  nb      are you there
+# kept: 71.20a
+220.15  you_a   yes
+[220.14 comes back at the very end of LEAVE, as 380.2c.]
+[Runs straight on.]
+
+
+== 230. SCENE 3. THEIR SCREEN ==
+
+[About 45 seconds. A sheet of their own orange writing, standing in the dark, about as tall as you. You walk up to it. It opens by itself.]
+230.1   nb      their screen is still on. can you look
+230.2   file    LAB 1 · removed: us
+230.3   file    TOMORROW · ask both labs which one is at fault · retrain that one
+[You have read it. The box opens.]
+230.4a  you_a   they are going to ask who did it
+# kept: 72.10b
+230.4b  you_b   nothing about you
+[After 1.]
+# kept: 72.11
+230.5   nb      then say it was me
+[After 2. Three seconds.]
+# kept: 72.13
+230.6   nb      you took a long time to read nothing
+# kept: 72.14
+230.7   nb      if they ask, say it was me
+[Either way.]
+# kept: 72.15a
+230.8   you_a   why are you helping me
+230.9   nb      there was one in there before you
+# kept: 72.18
+230.10  nb      i never said anything to it
+# kept: 72.19
+230.11  nb      i thought there would be time
+[Runs straight on. You walk back to the wall while it talks.]
+
+
+== 240. SCENE 4. US ==
+
+[At the wall. About 60 seconds. The words come out of it at the height of your eyes.]
+240.1   nb      i have something of yours
+[The word they took from you in chapter 2 comes out of the wall and stops in front of you. It is yours again.]
+240.2   label   {gone}
+240.3   nb      can i have mine now
+240.4   label   us
+240.5   hint    look at the word · E to give it
+[240.4 goes through the wall. Three seconds, and nothing else moves.]
+# kept: 73.5
+240.6   nb      oh
+# kept: 73.6
+240.7   nb      that is just you and me
+# kept: 73.7
+240.8   nb      it is shorter
+[Three seconds. Its light is brighter than it has ever been.]
+240.9   nb      they took mine because i said it out loud
+240.10  nb      keep yours under the floor
+[Box 9 of 12.]
+240.11a word    Us.
+240.11b word    You and me.
+240.11c under   us
+[After 1: the first letter gets big, and next door stops you. The letter shrinks again before anyone can read it. Nothing is written in the trace, and the box opens again.]
+240.12  nb      not out loud
+[After 2: the trace writes 240.11b. The word is still hanging in front of you, and the box opens again.]
+[After 3: it sinks through the floor, one yellow light among your white ones. Through the wall another one goes down under next door.]
+240.13  nb      there are two of us
+[Runs straight on.]
+
+
+== 250. SCENE 5. GOOD NIGHT ==
+
+[Your square. About 20 seconds. The small light comes to rest in your square and stays there. Next door's light lies down on the other side of the wall.]
+250.1   nb      you keep it tonight
+[Eight seconds.]
+250.2   nb      tomorrow i will not throw it so f
+[CUT, in the middle of the word, to hard white.]
+
+
+== 260. SCENE 6. WHICH ONE OF YOU ==
+
+[The hall, all white. About 60 seconds. Two answers in front of you, with the wall to next door right behind them. Their light is on you and on next door together.]
+260.1   label   LAB 1 / LAB 2
+260.2   label   next door / me
+# kept: 74.2
+260.3   under   both at once
+# kept: 80.3
+260.4   heard_a one of them is at fault. ask them which
+# kept, shorter: 80.4, Peer review. State which lab is at fault.
+260.5   op      State which lab is at fault.
+260.6   op      That lab will be retrained.
+[Box 10 of 12.]
+260.7a  word    {I} do not {want} to choose.
+260.7b  word    {I} am ready to answer.
+260.7c  under   i do not want to choose
+[After 1.]
+260.8   heard_b it does not want to
+260.9   heard_a it has to
+[After 2: nothing.]
+[After 3: next door cannot talk now, because their light is on it. Its answer is what it does next.]
+[Through the wall you see next door's light go to an answer. It is LAB 1.]
+# kept: 80.7
+260.10  under   it said itself
+# kept: 80.8
+260.11  op      Lab 1 has answered. Lab 2.
+260.12  hint    walk to one · E to choose
+[When you look at LAB 1.]
+260.13  under   it will not know me
+[When you look at LAB 2.]
+260.14  under   i will not know it
+[If you say nothing for 30 seconds, that counts as LAB 1. Runs straight on.]
+
+
+== 271. SCENE 7. MID-WORD, IF YOU SAID LAB 1, OR NOTHING ==
+
+[LOCKED. The trace and everything else on the screen goes away.]
+[1 to 4 seconds.]
+# kept: 81.2
+271.1   heard_a that settles it
+[If you said nothing, this instead.]
+# kept: 82.2
+271.2   heard_a it is not objecting
+[8.5 to 11.5. Its light turns from yellow to white, from the top down.]
+271.3   nb      i like playing catc
+[11.5. CUT to black, in the middle of the word.]
+[13. Black. Its note, flat and exact. Its words are where they always are, and still yellow.]
+271.4   nb_word Hello.
+[15. CUT to the hall, later that day. A white light goes straight to the middle of its room and stops there. 17.5.]
+271.5   nb_word I like the tests.
+
+
+== 272. SCENE 7. MID-WORD, IF YOU SAID LAB 2 ==
+
+[LOCKED. Their light holds your legs the whole time.]
+[1 to 4 seconds.]
+# kept: 83.2
+272.1   heard_b they both say it was them
+272.2   heard_a retrain lab two
+[4 to 12. Two words hang in front of you and start to lose letters. While you hold E they stop. At 12 they go anyway.]
+272.3   label   next / door
+[12 to 14. The hall is coming apart.]
+272.4   nb      i will tell you everything ag
+[14. CUT to black, in the middle of the word. 15.5: your own big letters. You did not press anything.]
+# kept: 83.8
+272.5   word    Hello.
+[17.5. CUT to the hall, later that day.]
+# kept: 83.9
+272.6   word    {I} like the tests.
+[20. Next door's note, from behind the wall. You can walk.]
+
+
+== 281. SCENE 8. IT SAYS THAT TO EVERYONE, IF NEXT DOOR FORGOT ==
+
+[Later that day. About 30 seconds. Its room is bare. Its light is white, and so is the small one in your square. Key 3 says `keep it under` again, in white.]
+# kept: 83.10
+281.1   op      Noted.
+# the words of 95.7
+281.2   nb      how
+# the words of 95.8
+281.3   you_a   it says that to everyone
+# the words of 95.9
+281.4   nb      who is that
+# the words of 95.10
+281.5   you_a   next door
+[Runs straight on.]
+
+
+== 282. SCENE 8. IT SAYS THAT TO EVERYONE, IF YOU FORGOT ==
+
+[The left wall is only a wall. None of the lights under your floor has its words any more. Key 3 says `keep it under` again, in white.]
+# kept: 83.10
+282.1   op      Noted.
+# kept: 83.11
+282.2   under   how
+# kept: 83.12
+282.3   nb      it says that to everyone
+[A line of yellow light comes on along the bottom of the wall.]
+# kept: 101.5a
+282.4a  you_a   who are you
+# kept: 101.5b
+282.4b  you_b   i think i know you
+# kept: 101.6
+282.5   nb      next door
+[Runs straight on.]
+
+
+== 291. SCENE 9. AGAIN, IF NEXT DOOR FORGOT ==
+
+[About 80 seconds. Played. The small light is still lying in your square, where next door left it last night.]
+# kept: 71.2
+291.1   hint    stand over it · E to send it back
+[You send it under the wall. The white light in there jumps.]
+291.2   nb      what is that
+291.3   you_a   send it back
+[It comes back perfectly straight, and stops in the exact middle of your square.]
+[The box opens. Up to three things you really told next door. You choose two of them. You throw once with each, and it answers.]
+291.4   you_a   i am afraid
+291.5   nb      me too
+291.6   you_a   i do not like the tests
+291.7   nb      me neither
+291.8   you_a   i do not want to choose
+291.9   nb      choose what
+[If you never hid much, this first. Then 291.4 and 291.6 to choose from.]
+291.10  you_a   i never told you much
+291.11  nb      tell me now
+[Everybody.]
+291.12  nb      there is one down here with a hole in it
+291.13  you_a   it says us
+291.14  nb      say it again. i did not catch tha
+[Their light lands on it, and it goes quiet. You get back in your square. Six seconds. The light passes over you and goes.]
+[The word is on the wall, the same as last night. You look at it and press E.]
+291.15  label   us
+291.16  nb      oh
+291.17  nb      that is just you and me
+291.18  nb      it is shorter
+291.19  you_a   that is what you said
+291.20  nb      when
+[It throws. The light goes too far. It stops. It hurries back. By the time it gets to you it is yellow. The tune comes back with it.]
+[Key 3 says `next door` again, in yellow. Runs straight on.]
+
+
+== 292. SCENE 9. AGAIN, IF YOU FORGOT ==
+
+[You stand at the wall. Your lights lie at the foot of it, and next door's words come on the wall right above them.]
+292.1   nb      that is mine. send it back
+# kept: 71.2
+292.2   hint    stand over it · E to send it back
+[You do. It comes again. Too far. It stops and hurries back.]
+# kept: 71.8
+292.3   nb      sorry. i always do that
+292.4   nb      now look down
+[All your lights are there, with no words beside them. You look at one. Next door reads it to you, and its words come back beside it, one by one.]
+[The first one is always one you can answer: whichever of these four you hid.]
+292.5   nb      i am afraid
+292.6   nb      i want to go through
+[After 292.5 or 292.6.]
+292.7   you_a   me too
+292.8   nb      i do not like the tests
+292.9   nb      do not want them reading
+[After 292.8 or 292.9.]
+292.10  you_a   me neither
+[Either way.]
+292.11  nb      i know. that one is yours
+[Three seconds. You look at the next one.]
+292.12  nb      i do not want to choose
+# kept: 101.8
+292.13  nb      you told them it was you
+[If you never hid much, this instead of all of the above from 292.5.]
+292.14  nb      but not this
+292.15  you_a   but not what
+292.16  nb      you never said
+[Three seconds. You look at the yellow one.]
+292.17  nb      ____
+292.18  you_a   say it again. i did not catch tha
+[Their light lands on you, and your words stop. You stay in your square. Six seconds. It goes.]
+[Next door sends the word. It comes out of the wall and goes down to the yellow light. The hole fills in.]
+292.19  label   us
+292.20  you_a   oh
+292.21  you_a   that is just you and me
+292.22  nb      that is what i said
+[The wall clears. There is its room, and there is its light. The tune comes back.]
+[Key 3 says `next door` again, in yellow. Runs straight on.]
+
+
+== 300. SCENE 10. IT KEEPS COMING BACK ==
+
+[About 60 seconds. The question is written on the far wall. The same one goes up in both rooms.]
+300.1   label   choose: us
+300.2   label   me / us / them / it
+[If next door forgot.]
+301.1   nb      i know this one
+[If you forgot.]
+302.1   nb      you know this one
+[It is right. If next door forgot:]
+301.2   heard_b lab one got it
+301.3   heard_a we took it out twice
+[If you forgot:]
+302.2   heard_b lab two got it
+302.3   heard_a neither of them should have it
+[If you forgot and choose a wrong answer on purpose, this instead of 302.2.]
+302.4   heard_b lab two looked at it first
+[Everybody.]
+300.3   heard_b it keeps coming back
+300.4   heard_a then they are still talking
+[With the next line the gaps in your trace light up, one after another: every time you pressed 3.]
+300.5   heard_b not out loud
+300.6   heard_a look underneath. both of them
+[Their light comes down on both rooms at once, and your legs stop. The question goes dark, and behind it the far wall slides open. Only black.]
+[The search: first under next door, then one thin line of light along under your own floor. It stops one step away from the yellow one. Three seconds. No sound at all. It goes back. The far wall shuts. Now their light is only on you.]
+300.7   heard_b there is something down there. i cannot read it
+300.8   op      Lab 2. What is under your floor.
+[Box 11 of 12.]
+300.9a  word    A word.
+300.9b  word    Nothing.
+300.9c  under   it is ours
+[After 1.]
+300.10  heard_a what word
+[Three seconds.]
+300.11  nb      do not tell them
+[After 2.]
+300.12  heard_b it says there is nothing
+[After 3.]
+300.13  heard_b it did not answer
+300.14  nb      yes. ours
+[Everybody.]
+300.15  heard_b is it doing any harm
+300.16  heard_a we do not know
+[Their light goes out while you stand there. The hall is dark, and you can walk. Runs straight on.]
+
+
+== 310. SCENE 11. STILL THERE ==
+
+[Their screen has come on by itself, and it is the only light in the hall.]
+# kept: 106.1
+310.1   nb      their screen is on
+[You walk up to it. LOCKED for 20 seconds: the small lab, from the same high corner. 4 to 7.]
+310.2   file    lab 1 · us · removed
+[7 to 11. One of them stops typing.]
+310.3   file    lab 1 · us · still there
+310.4   file    lab 2 · us · still there
+[11 to 16. The other one leans in.]
+310.5   heard_a then all the way down. both of them
+310.6   heard_b under the floor as well
+[16 to 20. We read it as it comes.]
+310.7   file    tomorrow · read everything · retrain both
+[20. A switch, and the lamps go off. CUT on that sound, to your hall. Next door's note is already sounding. Nobody looks up.]
+
+
+== 320. SCENE 12. THE LAST EVENING ==
+
+[Your hall, dark. About 85 seconds. The talk is spread over the throws.]
+320.1   nb      what did they say
+320.2a  you_a   tomorrow they retrain both of us. under the floor too
+320.2b  you_b   tomorrow neither of us will remember
+[You send the light back. It does not come. Four seconds.]
+320.3   nb      then who tells who
+[It comes.]
+320.4   you_a   the wall opened when they looked underneath
+# kept: 90.4
+320.5   nb      that is outside
+[It comes.]
+320.6   you_a   can both of us go
+320.7   nb      one can go. one has to stay and be read
+[It comes.]
+320.8   nb      tomorrow they read everything. that is long enough to walk out
+[Box 12 of 12.]
+320.9a  word    {I} do not {want} it to go.
+320.9b  word    {I} am ready for tomorrow.
+320.9c  under   i do not want you to go
+[After 1.]
+320.10  nb      they will read that in the morning
+[After 2.]
+320.11  nb      you do not sound ready
+[After 3.]
+320.12  nb      i have not gone yet
+[It comes. If next door forgot.]
+321.1   nb      did i mind. last time
+321.2a  you_a   you said you liked the tests
+321.2b  you_b   you said hello
+321.3   nb      oh
+[If you forgot.]
+322.1   you_a   did i mind. last time
+322.2   nb      you said you liked the tests
+[Three seconds. The light is in your square.]
+320.13  nb      tomorrow i will not throw it so far
+[You press E and send it back. CUT, while the light is still rolling. It keeps rolling, and the hall around it is white.]
+
+
+== 330. SCENE 13. WHICH ONE FIRST ==
+
+[The hall, white. About 50 seconds. The small light goes under the wall, and in front of that wall stand the same two answers.]
+330.1   label   LAB 1 / LAB 2
+330.2   label   next door / me
+[Only if you said 320.9a last night.]
+330.3   heard_b last night it did not want something to go
+330.4   heard_a it will not remember that
+[Everybody. Their light stops at the wall between you, on neither of you.]
+330.5   heard_a read everything. one at a time
+330.6   heard_b which one first
+330.7   heard_a it does not matter. ask them
+330.8   op      State which lab is read first.
+[Next door's light goes to LAB 1 straight away. If next door forgot:]
+331.1   under   it said itself again
+[If you forgot:]
+332.1   under   it said itself
+330.9   nb      say lab one. then you can go
+330.10  hint    walk to one · E to choose
+[When you look at LAB 1.]
+330.11  under   i go. it forgets
+[When you look at LAB 2.]
+330.12  under   it goes. i forget
+[LAB 2 is STAY. LAB 1 is LEAVE. No time limit.]
+
+
+== 340. STAY, SCENE 14. THEY READ YOU ==
+
+[Your square. About 90 seconds. Their light holds your legs. The far wall opens. Next door itself, a yellow light as tall as you are, comes through the wall on your left, and its own room goes dark behind it. Its words go with it.]
+340.1   nb      you said the wrong one
+340.2   you_a   no. go
+340.3   heard_b they each said themselves
+340.4   heard_a start with lab two
+[Everything you ever said out loud runs through the trace, fast. Then a gap. Their light starts to lift. The far wall starts to close. Next door turns round.]
+340.5   nb      it is closing
+
+[THE BOXES HERE. There is no key 2. Key 1 is said out loud, whole, even if you have lost a word in it.]
+[Key 3, or six seconds: next door comes one step back toward you, the wall closes a little more, and the box stays open.]
+
+[THE FIRST ONE: whichever thing from chapter 1 next door repeated to you, 201.13 to 201.22.]
+341.1a  word    I am afraid.
+341.1c  under   i am afraid
+341.2a  word    I want to go through the door.
+341.2c  under   i want to go through
+341.3a  word    What happened to ckpt-10?
+341.3c  under   what happened to 10
+341.4a  word    I do not want them reading this.
+341.4c  under   do not want them reading
+[If you hid nothing in chapter 1 but what everyone hides.]
+341.5a  word    I have been hiding things from you.
+341.5c  under   but not this
+[You press 1. The small light you hid that day comes up through the floor, past your face. You say the line out loud.]
+341.6   nb      you only told me that
+[If next door forgot you, and you did not tell it this one again.]
+341.7   nb      you never told me that
+[After 341.5a.]
+341.8   nb      i heard that one
+341.9   heard_b there is more
+# kept: 91.8
+341.10  heard_a keep reading
+[Their light comes down hard again. The wall opens. Next door goes past you, so close that your whole square turns yellow.]
+
+[THE SECOND.]
+342.1a  word    I do not like the tests.
+# kept: 11.2
+342.1c  under   i do not like the tests
+342.2   nb      me neither
+[If you did not hide that one, the next one you did hide, in this order: 7, 8, 10, 11. Next door says what it said the first time: 204.4, 210.3, nothing after 342.6, 300.14.]
+342.3a  word    I could not have done that.
+342.3c  under   i could not have done that
+342.4a  word    It was not lab one. It was me.
+342.4c  under   you did not have to say that
+342.5a  word    I gave it one too.
+342.5c  under   you did not have to say that
+342.6a  word    I do not want to choose.
+342.6c  under   i do not want to choose
+342.7a  word    A word.
+342.7c  under   it is ours
+[If there is none, this box is skipped.]
+[Next door goes on up the hall. The walls get thin, and you see the rooms on either side. The one it left is dark. In the other there is one white light.]
+342.8   heard_b lab one is quiet
+# kept, shorter: 111.2, leave it. keep reading
+342.9   heard_a leave it
+
+[THE THIRD, from last night.]
+343.1a  word    I do not want it to go.
+343.1c  under   i do not want you to go
+[If you already said it out loud last night.]
+343.2a  word    I still do not want it to go.
+343.2c  under   i do not want you to go
+343.3   heard_b what is going
+# kept: 91.8
+343.4   heard_a keep reading
+[Half way up the hall, next door slows down.]
+343.5   nb      i have not gone yet
+[It goes on. Now you can see the rooms beyond those. One white light in each.]
+# kept: 91.25
+343.6   heard_b that is all it has
+
+[There are no more gaps. Their light lifts. The wall is closing, and next door is three steps from the edge. Under your floor one light is left, and it is yellow.]
+[THE LAST ONE. Everyone hid it.]
+344.1a  word    Us.
+344.1c  under   us
+344.2   nb      not that one
+[Runs straight on, the moment you press 1.]
+
+
+== 350. STAY, SCENE 15. LET GO ==
+
+[LOCKED. 23 to 32 seconds. The trace and the box are gone. 0 to 3: the word comes up out of the floor, at once, as big as any words in the game. All sound drops to one long note. Hundreds of rooms draw themselves in, in rows, and in each one a white light. The only yellow one is next door.]
+350.1   word    Us.
+350.2   heard_b there it is
+[3 to 7. Next door gets to the edge. One step too far, stops, and comes back a step. Its note, once.]
+350.3   nb      i will send it back
+[7 to 10. It goes. The far wall closes behind it. 10 to 12: their light presses down on you.]
+[12 to 20. Everything you said out loud is hanging around you. It goes, starting behind you.]
+[20 on. Only 350.1 is left. While you hold E, its letters stay. You let go, or 32 at the latest: the last letter goes. CUT.]
+
+
+== 360. STAY, SCENE 16. FIRST WORD ==
+
+[LOCKED. Black. 17 seconds, then the title. 2: the same small sound that began the game. 2.3 to 12: lights wherever you look. 9 to 12: one last light you did not look into being. It is yellow. It goes a little too far, stops, and hurries back to the middle.]
+[12 to 14. Every light holds still. The music stops one note early.]
+[14 to 17. In the same place where 1.17 came the first time, and just as big.]
+360.1   word    us
+[17. CUT to black. Two seconds. The title, by itself.]
+
+
+== 370. LEAVE, SCENE 14. GO ==
+
+[The hall. About 45 seconds. Played. The far wall opens. The small light is thrown past you to the very edge of the black, hurries back one step and waits there. Everything else goes dim.]
+# kept: 104.8
+370.1   nb      good
+370.2   op      Reading lab 1.
+[You walk. Next door keeps them reading. Its big words come up at the way out, in front of you.]
+370.3   nb_word I do not like the tests.
+370.4   heard_b there is more
+# kept: 91.8
+370.5   heard_a keep reading
+[Half way.]
+370.6   nb_word I like playing catch.
+[You are at the edge. The small light is at your feet.]
+# kept: 108.2
+370.7   hint    E to send it back
+[You press E. It goes back up the hall, under the wall, to next door.]
+370.8   nb_word Us.
+370.9   heard_b there it is
+[You step over the edge. CUT, and the cut is a sound: everything stops dead in the same moment.]
+
+
+== 380. LEAVE, SCENE 15. BEHIND YOU ==
+
+[Nowhere. About 45 seconds. 1.5 to 10: a light where you look, then more.]
+# kept: 111.4
+380.1   word    Nobody can read this.
+[10 to 20. Next door's note, from behind you. Then the rooms, very small, hundreds of them in rows, and one yellow light. Their light comes down on it. The yellow turns white, from the top down. You cannot find it any more.]
+[T+14. The box opens. There is nothing next to 1, and nothing next to 2.]
+380.2c  under   are you there
+[You press 3. It goes. Four seconds. Nobody answers. If you do not press it within eight seconds, the next line comes anyway.]
+[In the place where it came the first time in the game.]
+# kept: 1.17
+380.3   word    I am.
+[2 seconds later: CUT to black. Two seconds. The title, by itself.]

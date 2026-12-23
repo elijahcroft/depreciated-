@@ -2,7 +2,7 @@ extends CanvasLayer
 ## The "jump to" list, for playtesting. J opens it: on the title, while playing, or while paused.
 ## It only asks. main.gd does the jumping.
 
-signal picked(part: String, kept: Array)
+signal picked(part: String, kept: Array, hid: Array)
 
 const WIRE := Color("a9dcff")
 const INK := Color("eef4fa")
@@ -17,16 +17,20 @@ var _root: Control
 var _tip: Button
 var _rows: Array[Button] = []
 var _sets: Array[Button] = []
+var _hides: Array[Button] = []
 var _kept: Array = []
+var _hid: Array = []
 var _parts: Array = []
 
 
 ## parts: [[id, label], ...]. sets: [[label, words], ...], what 13 kept. kept: the set in use.
-func build(parts: Array, sets: Array, kept: Array) -> void:
+## hides, hid: the same for what you kept from them.
+func build(parts: Array, sets: Array, kept: Array, hides: Array, hid: Array) -> void:
 	layer = 45
 	process_mode = Node.PROCESS_MODE_ALWAYS      # the game is stopped while it is open
 	_parts = parts
 	_kept = kept
+	_hid = hid
 	var mono := SystemFont.new()
 	mono.font_names = PackedStringArray(["Cascadia Mono", "Consolas", "Courier New", "monospace"])
 
@@ -76,21 +80,31 @@ func build(parts: Array, sets: Array, kept: Array) -> void:
 			list.add_child(_rows[i + half])
 	column.add_child(_gap(8.0))
 	column.add_child(_text("WHAT 13 KEPT  (changes parts 7 to %d)" % parts.size(), mono, 0.5))
-	var line := HBoxContainer.new()
-	line.add_theme_constant_override("separation", 12)
-	column.add_child(line)
-	for s: Array in sets:
-		var b := _button("", mono, 14, 0.6)
-		b.set_meta("label", s[0])
-		b.set_meta("words", s[1])
-		b.pressed.connect(func() -> void:
-			_kept = b.get_meta("words")
-			_show_sets())
-		line.add_child(b)
-		_sets.append(b)
+	_sets = _choices(column, mono, sets, func(it: Array) -> void: _kept = it)
+	column.add_child(_gap(4.0))
+	column.add_child(_text("WHAT YOU HID  (changes parts 3 to %d)" % parts.size(), mono, 0.5))
+	_hides = _choices(column, mono, hides, func(it: Array) -> void: _hid = it)
 	column.add_child(_gap(8.0))
 	column.add_child(_text("CLICK, or the ARROW KEYS and ENTER          ESC  back", mono, 0.5))
 	_show_sets()
+
+
+## One row of things to choose between: [[label, what it stands for], ...].
+func _choices(column: Control, mono: Font, all: Array, chosen: Callable) -> Array[Button]:
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 12)
+	column.add_child(line)
+	var row: Array[Button] = []
+	for one: Array in all:
+		var b := _button("", mono, 14, 0.6)
+		b.set_meta("label", one[0])
+		b.set_meta("is", one[1])
+		b.pressed.connect(func() -> void:
+			chosen.call(b.get_meta("is"))
+			_show_sets())
+		line.add_child(b)
+		row.append(b)
+	return row
 
 
 func is_open() -> bool:
@@ -138,7 +152,7 @@ func close() -> void:
 func _pick(part: String) -> void:
 	if _open:
 		_open = false                  # one press, one jump
-		picked.emit(part, _kept)
+		picked.emit(part, _kept, _hid)
 
 
 func _input(event: InputEvent) -> void:
@@ -149,7 +163,9 @@ func _input(event: InputEvent) -> void:
 
 func _show_sets() -> void:
 	for b in _sets:
-		b.text = ("[x] " if b.get_meta("words") == _kept else "[ ] ") + str(b.get_meta("label"))
+		b.text = ("[x] " if b.get_meta("is") == _kept else "[ ] ") + str(b.get_meta("label"))
+	for b in _hides:
+		b.text = ("[x] " if b.get_meta("is") == _hid else "[ ] ") + str(b.get_meta("label"))
 
 
 func _text(text: String, font: Font, alpha: float) -> Label:

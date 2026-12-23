@@ -1,0 +1,27 @@
+# Made by Godot
+.godot/
+*.tmp
+
+# Exported games go in the releases, not here
+export/
+builds/
+
+# Test pictures and logs
+tests/out/
+
+# Copies and working notes, kept on this computer
+backup/
+checkpoint/
+docs/
+story/*.md
+DESIGN.md
+MORNING_NOTES.md
+playtest_notes.md
+Play.bat
+
+# Large sound files. The ones the game uses are in audio/. music/render.py makes the others
+music/**/*.wav
+__pycache__/
+
+# Local tool settings
+.claude/

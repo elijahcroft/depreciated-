@@ -1,0 +1,9 @@
+DEPRECATED
+
+Piano: Salamander Grand Piano V3, recorded by Alexander Holm.
+Licence: Creative Commons Attribution 3.0 (CC-BY 3.0), http://creativecommons.org/licenses/by/3.0/
+Original: https://archive.org/details/SalamanderGrandPianoV3
+The 30 recordings used here: https://tonejs.github.io/audio/salamander/
+
+The recordings were changed for this game: converted to wav, retuned slightly, softened, and their ring evened out.
+The low drone in the music is made from the same recordings.

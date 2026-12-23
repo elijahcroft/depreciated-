@@ -6,7 +6,7 @@ const World := preload("res://scripts/world.gd")
 const Hud := preload("res://scripts/hud.gd")
 const Sfx := preload("res://scripts/sfx.gd")
 const Player := preload("res://scripts/player.gd")
-const Story := preload("res://scripts/story_ch5.gd")
+const Story := preload("res://scripts/story_v2.gd")
 const Notes := preload("res://scripts/notes.gd")
 const Autoplay := preload("res://scripts/autoplay.gd")
 const Jump := preload("res://scripts/jump.gd")
@@ -16,6 +16,7 @@ const Jump := preload("res://scripts/jump.gd")
 static var carry := {}
 
 const AGAIN_AFTER := 15.0      # the last card is alone this long before it offers to start again
+const SKIP_HOLD := 1.0         # hold Space this long to go past a scene you have seen before
 
 signal over                    # the last card is up
 
@@ -32,6 +33,8 @@ var playing := false
 var _at_title := false
 var _muted := false
 var _panning := false           # the camera's motor may be making a sound
+var _space_no := -1             # the scene that Space went down in, if it is one that goes on by itself
+var _space_for := 0.0
 
 
 func _ready() -> void:
@@ -61,6 +64,8 @@ func _ready() -> void:
 	story.sfx = sfx
 	story.player = player
 
+	hud.gap_lit.connect(func(_index: int) -> void: sfx.blip("gap"))
+
 	# playtest notes sit outside the game, so they work while it is stopped
 	notes = Notes.new()
 	add_child(notes)
@@ -72,6 +77,7 @@ func _ready() -> void:
 	var autoplay := "--autoplay" in OS.get_cmdline_user_args()
 	var part: String = carry.get("part", "")
 	var kept: Array = carry.get("kept", Story.KEPT_SETS[0][1])
+	var hid: Array = carry.get("hid", Story.HID_SETS[0][1])
 	if carry.is_empty():
 		for a in OS.get_cmdline_user_args():
 			if a.begins_with("--start="):
@@ -81,16 +87,18 @@ func _ready() -> void:
 					part = ""
 			elif a.begins_with("--keep="):
 				kept = Array(a.get_slice("=", 1).split(","))
+			elif a.begins_with("--hide="):
+				hid = Story.HID_SETS[maxi(0, ["usual", "all", "none"].find(a.get_slice("=", 1)))][1]
 	if carry.get("muted", false):
 		_muted = sfx.toggle_mute()
 	jump = Jump.new()
 	add_child(jump)
-	jump.build(Story.PARTS, Story.KEPT_SETS, kept)
+	jump.build(Story.PARTS, Story.KEPT_SETS, kept, Story.HID_SETS, hid)
 	jump.part_now = story.part
 	jump.picked.connect(jump_to)
 
 	if autoplay:
-		notes.path = "res://tests/out/notes_test.md"
+		notes.path = Autoplay.out_dir() + "/notes_test.md"
 		var driver := Autoplay.new()
 		driver.main = self
 		game.add_child(driver)
@@ -103,13 +111,13 @@ func _ready() -> void:
 		_at_title = true
 		jump.set_tip(true)
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		await hud.show_card(story.T("0.1"), story.T("0.2"), story.T("0.3"), story.T("0.4"),
-			PackedStringArray([story.T("0.5"), story.T("0.6"), story.T("0.7"), story.T("0.8"), story.T("0.9"), story.T("0.10"), story.T("0.12"), story.T("0.11")]))
+		hud.title_credit(story.T("206.7"))
+		await hud.show_card(story.T("0.1"), story.T("0.2"), story.T("0.3"), story.T("0.4"), _keys())
 		_at_title = false
 		jump.set_tip(false)
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
-	if part != "" and Story.part_index(part) >= Story.AT_CH4_ALONE:
+	if part != "" and Story.part_index(part) >= Story.AT_V2:
 		hud.fade_black(1.0, 0.0)                 # the later sounds are being made, and it can stick for a moment
 		sfx.start()
 		await get_tree().create_timer(0.8).timeout
@@ -117,19 +125,13 @@ func _ready() -> void:
 		sfx.start()
 	playing = true
 	notes.set_tip(not autoplay)
-	story.run(part if part != "" else "waking", kept)
+	story.run(part if part != "" else "waking", kept, hid)
 	await story.finished
 	playing = false
 	notes.set_tip(false)
 
-	if story.ending != "":
-		# laid out exactly as the title was: the words that are not shown only keep their places
-		var words: PackedStringArray = story.card()
-		var places := PackedStringArray([story.T("0.5"), story.T("0.6"), story.T("0.7"), story.T("0.8"), story.T("0.9"), story.T("0.10"), story.T("0.12"), story.T("0.11")])
-		await hud.end_card(words[0], words[1], story.T("0.3"), story.T("9.4"), places, -1.0 if autoplay else AGAIN_AFTER)
-	elif not autoplay:
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		await hud.show_card(story.T("109.1"), story.T("89.2"), story.T("89.3"), story.T("9.4"))
+	# The title, where it stood at the start. The other words are not shown: they only keep its place.
+	await hud.end_title(story.T("0.2"), story.T("9.4"), -1.0 if autoplay else AGAIN_AFTER, story.T("0.1"), story.T("0.3"), _keys())
 	over.emit()
 	if autoplay:
 		return      # the driver decides when to quit
@@ -137,9 +139,18 @@ func _ready() -> void:
 	get_tree().reload_current_scene()
 
 
-## Start again from the beginning of one part (an id from Story.PARTS).
-func jump_to(part: String, kept: Array) -> void:
-	carry = {"part": part, "kept": kept, "layout": hud.layout(), "muted": _muted}
+## The keys, as the title lists them. N is not one of them in a built game.
+func _keys() -> PackedStringArray:
+	var keys := PackedStringArray()
+	for id: String in ["0.5", "0.6", "0.7", "0.8", "0.9", "0.10", "0.12", "0.11"]:
+		if id != "0.10" or Notes.allowed():
+			keys.append(story.T(id))
+	return keys
+
+
+## Start again from the beginning of one part (an id from Story.PARTS). hid: which thoughts you are taken to have hidden.
+func jump_to(part: String, kept: Array, hid: Array) -> void:
+	carry = {"part": part, "kept": kept, "hid": hid, "layout": hud.layout(), "muted": _muted}
 	playing = false
 	_at_title = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if not ("--autoplay" in OS.get_cmdline_user_args()) else Input.MOUSE_MODE_VISIBLE
@@ -194,7 +205,11 @@ func _input(event: InputEvent) -> void:
 				hud.set_layout(order[(order.find(hud.layout()) + 1) % order.size()])
 				hud.hint("text layout: " + hud.layout(), 2.0)
 			KEY_SPACE:
-				hud.hurry()
+				if story.locked == "":
+					hud.hurry()
+				else:                                # nothing hurries these. a second of it, begun in the scene
+					_space_no = story.locked_no
+					_space_for = 0.0
 			KEY_M:
 				_muted = sfx.toggle_mute()
 				hud.hint("sound off" if _muted else "sound on", 2.0)
@@ -208,6 +223,20 @@ func _input(event: InputEvent) -> void:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		camera_look(event.relative)
+
+
+## Space held down in a scene that goes on by itself: past it, if you have seen it before. It has to go down after
+## the scene began, so that hurrying the words before it never does this.
+func _skip_frame(delta: float) -> void:
+	if _space_no < 0:
+		return
+	if story.locked == "" or story.locked_no != _space_no or not Input.is_physical_key_pressed(KEY_SPACE):
+		_space_no = -1
+		return
+	_space_for += delta
+	if _space_for >= SKIP_HOLD:
+		_space_no = -1
+		story.skip()
 
 
 ## In the camera room the mouse turns their camera a little, not you.
@@ -228,11 +257,16 @@ func _camera_motor() -> void:
 		sfx.pan(0.0)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if sfx != null and player != null:
 		sfx.face(player.yaw)                 # what belongs to a place stays there when you turn
 	if playing:
 		_camera_motor()
+		hud.neighbour_from(player.camera, story.words_at())     # what next door says stands where it is
+		hud.spare_light(player.camera, world.neighbour_position(), world.next_light_seen())
+		hud.keep_clear_from(player.camera, world.under_row_points())     # and never on the row of lights at the wall
+		if not get_tree().paused:
+			_skip_frame(delta)
 	# E is also a hold (the terminal)
 	if story != null and not ("--autoplay" in OS.get_cmdline_user_args()):
 		story.holding = playing and not get_tree().paused and (Input.is_physical_key_pressed(KEY_E) or (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED))
