@@ -17,6 +17,7 @@ var done := false
 
 
 func _initialize() -> void:
+	process_frame.connect(func() -> void: root.position = Vector2i(6000, 6000), CONNECT_ONE_SHOT)      # --position alone leaves a part of the window on the screen
 	var parts := []
 	for a in OS.get_cmdline_user_args():
 		if a in PARTS:
@@ -990,6 +991,53 @@ func at_lab_one() -> void:
 	await wait(0.4)
 
 
+## LEAVE 14: where you can stand while it is at the wall. x, z, and how far you look to the side.
+const STANDS_FROM := {"where you choose": [-5.6, -61.8, 0.0], "close": [-8.0, -64.0, 0.0], "right at the wall": [-10.5, -64.0, 0.0],
+	"the middle of the hall": [0.0, -62.0, 0.0], "across the hall": [9.0, -64.0, 0.0], "a slant": [-9.0, -58.3, -0.9],
+	"a slant, far": [-3.0, -52.0, -0.75], "a slant, near": [-10.4, -59.4, -0.75], "the corner": [-9.5, -67.8, 0.25]}
+
+
+## Between its floor and yours there is a dark strip. Nothing of it hangs there, its foot is on its floor, and you see its head.
+func on_its_floor(name: String, lit: bool) -> void:
+	await at_lab_one()
+	at(STANDS_FROM[name][0], STANDS_FROM[name][1], PI / 2.0 + STANDS_FROM[name][2])
+	world.gaze("on", 0.0)
+	await world.next_stands(true, 0.0)
+	await wait(1.5)
+	if lit:
+		world.gaze("leaving", 1.5)
+		await wait(3.0)
+	var who := "W11 from %s%s" % [name, ", the light on it" if lit else ""]
+	await pic(who.replace(" ", "_").replace(",", ""))
+	var node: Node3D = world._more.tall_nodes[0]
+	paused = true
+	var a := await snap()
+	RenderingServer.instance_set_visible(node.get_instance(), false)
+	await process_frame
+	var b := await snap()
+	RenderingServer.instance_set_visible(node.get_instance(), true)
+	paused = false
+	var f := a.get_height() * 0.5 / tan(deg_to_rad(cam.fov) * 0.5)
+	var strip := 0
+	var low := 0
+	for y in range(a.get_height() / 2, a.get_height(), 2):
+		for x in range(0, a.get_width(), 2):
+			if absf(lum(a.get_pixel(x, y)) - lum(b.get_pixel(x, y))) < 0.03:
+				continue
+			low = y
+			# where this line of sight meets the ground
+			var way := cam.global_basis * Vector3((x - a.get_width() * 0.5) / f, (a.get_height() * 0.5 - y) / f, -1.0)
+			var ground := cam.global_position + way * (cam.global_position.y / maxf(-way.y, 0.0001))
+			strip += int(ground.x > -12.5 and ground.x < -11.0)
+	var foot: Vector3 = world._more.tall_at
+	foot.y = 0.0
+	ok(who + ": nothing of it hangs over the dark strip", strip < 8, "%d px" % (strip * 4))
+	ok(who + ": its foot is on its floor", foot.x < -12.6 and absf(low - px(foot).y) < 24.0, "it ends at %d, the floor under it is at %d" % [low, px(foot).y])
+	var top := px(foot + Vector3(0, 1.86 * world._more.tall_big, 0)).y
+	var sign_at := px(world._lab_one.global_position + Vector3(0, -0.45, 0))
+	ok(who + ": its head is free", top > 24.0 and (top > sign_at.y or absf(sign_at.x - px(foot).x) > 150.0), "its top at %d" % top)
+
+
 func wall() -> void:
 	# W11
 	await at_lab_one()
@@ -1002,11 +1050,11 @@ func wall() -> void:
 	ok("W11 next_stands(true, 2.5): two and a half seconds", absf(world._clock - t0 - 2.5) < 0.15, "%.2f s" % (world._clock - t0))
 	await wait(1.5)
 	var p: Vector3 = world.tall_position()
-	ok("W11 inside its own room, at the wall", p.x < -11.0 and p.x > -12.2, "%.2f m behind the wall" % (-11.0 - p.x))
+	ok("W11 on its own floor, at the wall", p.x < -12.6 and p.x > -13.3, "%.2f m behind the edge of its floor" % (-12.5 - p.x))
 	ok("W11 opposite you", absf(p.z - cam.position.z) < 0.4, "%.2f m" % absf(p.z - cam.position.z))
 	var body := await seen(world._more.tall_nodes[0])
 	var now := await pic("W11_next_door_at_the_wall")
-	ok("W11 it fills a good part of the picture", body.size.y >= 250.0, "%d px of 720" % body.size.y)
+	ok("W11 it fills a good part of the picture", body.size.y >= 300.0 and body.size.y <= 345.0, "%d px of 720" % body.size.y)
 	ok("W11 the brightest thing there is", brightest_in(now, body))
 	ok("W21 stands: its words are beside its head, not on it", not said_box().intersects(head_of(body)), "%s, the head %s" % [said_box(), head_of(body)])
 	ok("W21 stands: all in the picture", Rect2(0, 0, 1280, 720).encloses(said_box()))
@@ -1034,7 +1082,10 @@ func wall() -> void:
 	ok("W11 with their light on it, it goes still", still < sway * 0.15 and still < 0.01, "%.3f m, before %.3f" % [still, sway])
 	body = await seen(world._more.tall_nodes[0])
 	await pic("W11_their_light_on_it")
-	ok("W11 and it is as large as before", body.size.y >= 250.0, "%d px" % body.size.y)
+	ok("W11 and it is as large as before", body.size.y >= 290.0 and body.size.y <= 345.0, "%d px" % body.size.y)
+	for name: String in STANDS_FROM:
+		await on_its_floor(name, false)
+		await on_its_floor(name, true)
 
 	# W12, W15: the road
 	world.far_way(60.0)

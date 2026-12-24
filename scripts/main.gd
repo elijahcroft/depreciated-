@@ -1,6 +1,10 @@
 extends Node
 ## Boots the game and owns the things that sit outside the story:
-## the title and end cards, pausing, and the keyboard.
+## the title and end cards, pausing, the settings, and the keyboard.
+##
+##   -- --aside    for tests without --autoplay: the window stays small and away from the screen, never takes the
+##                 mouse, and does not pause when you click somewhere else.
+##   -- --watch    with --autoplay: the window stays where it can be seen. Without it, autoplay is away from the screen too.
 
 const World := preload("res://scripts/world.gd")
 const Hud := preload("res://scripts/hud.gd")
@@ -10,12 +14,14 @@ const Story := preload("res://scripts/story_v2.gd")
 const Notes := preload("res://scripts/notes.gd")
 const Autoplay := preload("res://scripts/autoplay.gd")
 const Jump := preload("res://scripts/jump.gd")
+const Settings := preload("res://scripts/settings.gd")
 
 ## What a jump takes across. The whole game is thrown away and made again, so that nothing of the
 ## old scene can still be running; this is all that is left of it.
 static var carry := {}
 
 const AGAIN_AFTER := 15.0      # the last card is alone this long before it offers to start again
+const AWAY := Vector2i(6000, 6000)      # --position does not do it: Godot keeps a third of the window on the screen
 const SKIP_HOLD := 1.0         # hold Space this long to go past a scene you have seen before
 
 signal over                    # the last card is up
@@ -28,9 +34,12 @@ var player: Node3D
 var story: Node
 var notes: CanvasLayer
 var jump: CanvasLayer
+var settings := Settings.new()
 
 var playing := false
 var _at_title := false
+var _at_end := false            # the title is up for the last time
+var _aside := false             # --aside
 var _muted := false
 var _panning := false           # the camera's motor may be making a sound
 var _space_no := -1             # the scene that Space went down in, if it is one that goes on by itself
@@ -38,6 +47,10 @@ var _space_for := 0.0
 
 
 func _ready() -> void:
+	var autoplay := "--autoplay" in OS.get_cmdline_user_args()
+	_aside = "--aside" in OS.get_cmdline_user_args()
+	if _aside or autoplay and not "--watch" in OS.get_cmdline_user_args():
+		get_window().position = AWAY
 	# This node keeps running while the game is paused; everything under `game` stops.
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	game = Node.new()
@@ -67,6 +80,8 @@ func _ready() -> void:
 	player.moved.connect(_words_follow)
 	hud.placed.connect(_names_make_room)
 	hud.gap_lit.connect(func(_index: int) -> void: sfx.blip("gap"))
+	hud.talk_begins.connect(sfx.talk)
+	hud.talk_ends.connect(sfx.talk_stop)
 
 	# playtest notes sit outside the game, so they work while it is stopped
 	notes = Notes.new()
@@ -76,7 +91,6 @@ func _ready() -> void:
 		if saved:
 			hud.hint("note saved", 2.5))
 
-	var autoplay := "--autoplay" in OS.get_cmdline_user_args()
 	var part: String = carry.get("part", "")
 	var kept: Array = carry.get("kept", Story.KEPT_SETS[0][1])
 	var hid: Array = carry.get("hid", Story.HID_SETS[0][1])
@@ -99,16 +113,23 @@ func _ready() -> void:
 	jump.part_now = story.part
 	jump.picked.connect(jump_to)
 
+	settings.keeps = not autoplay
+	settings.read()
+	_use_settings()
+	hud.pause_continue.connect(_set_paused.bind(false))
+	hud.pause_set.connect(_on_pause_set)
+	hud.pause_quit.connect(quit)
+
 	if autoplay:
 		notes.path = Autoplay.out_dir() + "/notes_test.md"
 		var driver := Autoplay.new()
 		driver.main = self
 		game.add_child(driver)
-	elif carry.is_empty():
+	elif carry.is_empty() and settings.full_screen and not _aside:
 		get_window().mode = Window.MODE_FULLSCREEN      # F11 switches back to a window
 	if part != "":
 		if not autoplay:
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			_take_mouse()
 	elif not autoplay:
 		_at_title = true
 		jump.set_tip(true)
@@ -117,7 +138,7 @@ func _ready() -> void:
 		await hud.show_card(story.T("0.1"), story.T("0.2"), story.T("0.3"), story.T("0.4"), _keys())
 		_at_title = false
 		jump.set_tip(false)
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		_take_mouse()
 
 	if part != "" and Story.part_index(part) >= Story.AT_V2:
 		hud.fade_black(1.0, 0.0)                 # the later sounds are being made, and it can stick for a moment
@@ -130,6 +151,7 @@ func _ready() -> void:
 	story.run(part if part != "" else "waking", kept, hid)
 	await story.finished
 	playing = false
+	_at_end = true
 	notes.set_tip(false)
 
 	# The title, where it stood at the start. The other words are not shown: they only keep its place.
@@ -155,7 +177,10 @@ func jump_to(part: String, kept: Array, hid: Array) -> void:
 	carry = {"part": part, "kept": kept, "hid": hid, "layout": hud.layout(), "muted": _muted}
 	playing = false
 	_at_title = false
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if not ("--autoplay" in OS.get_cmdline_user_args()) else Input.MOUSE_MODE_VISIBLE
+	if "--autoplay" in OS.get_cmdline_user_args():
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	else:
+		_take_mouse()
 	set_process(false)
 	_start_over.call_deferred()              # not from inside something that is about to be gone
 
@@ -175,14 +200,22 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		jump.open()
 		return
-	if not playing or notes.is_open():
+	if notes.is_open():
+		return
+	var key: int = event.physical_keycode if event is InputEventKey and event.pressed and not event.echo else KEY_NONE
+	if key == KEY_F11:
+		_other_screen()
+		return
+	if key == KEY_ESCAPE and (_at_title or _at_end):
+		get_viewport().set_input_as_handled()
+		quit()
+		return
+	if not playing:
 		return
 
 	if get_tree().paused:
-		if event is InputEventMouseButton and jump.on_tip(event.position):
-			return                               # the click is for the list
-		# any click or Esc resumes
-		if (event is InputEventMouseButton and event.pressed) or (event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE):
+		# the mouse is for the card: it says itself when a click means go on
+		if key == KEY_ESCAPE:
 			_set_paused(false)
 			get_viewport().set_input_as_handled()
 		return
@@ -202,7 +235,7 @@ func _input(event: InputEvent) -> void:
 				notes.open()
 			KEY_E:
 				story.use()
-			KEY_F2:
+			KEY_F2 when Notes.allowed():         # a tool of ours, not in a built game
 				var order := ["corner", "one", "classic"]
 				hud.set_layout(order[(order.find(hud.layout()) + 1) % order.size()])
 				hud.hint("text layout: " + hud.layout(), 2.0)
@@ -215,14 +248,11 @@ func _input(event: InputEvent) -> void:
 			KEY_M:
 				_muted = sfx.toggle_mute()
 				hud.hint("sound off" if _muted else "sound on", 2.0)
-			KEY_F11:
-				var w := get_window()
-				w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			story.use()
 		elif not hud.is_choosing():
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			_take_mouse()
 	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		camera_look(event.relative)
 
@@ -244,7 +274,7 @@ func _skip_frame(delta: float) -> void:
 ## In the camera room the mouse turns their camera a little, not you.
 func camera_look(relative: Vector2) -> void:
 	if story.scene == "room" or story.in_picture():
-		world.camera_pan(relative)
+		world.camera_pan(relative * settings.mouse)
 
 
 ## The sound of the camera's motor follows how fast it is turning.
@@ -289,12 +319,50 @@ func _names_make_room() -> void:
 
 func _set_paused(on: bool) -> void:
 	get_tree().paused = on
-	hud.set_paused_card(on)
+	hud.set_paused_card(on, settings.values())
 	jump.set_tip(on)
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on else Input.MOUSE_MODE_CAPTURED
+	if on:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	else:
+		settings.write()
+		_take_mouse()
+
+
+func _take_mouse() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if _aside else Input.MOUSE_MODE_CAPTURED
+
+
+## A slider is moving.
+func _on_pause_set(what: String, value: float) -> void:
+	settings.put(what, value)
+	_use_settings()
+	if what == "sound" and value > 0.0 and _muted:       # somebody who turns it up wants to hear it
+		_muted = sfx.toggle_mute()
+
+
+## The sound goes on the bus above all of sfx.gd's own, so M and everything the game does with its sound stay as they are.
+func _use_settings() -> void:
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(settings.sound, 0.0001)))
+	AudioServer.set_bus_mute(0, settings.sound <= 0.0)
+	player.look_scale = settings.mouse
+
+
+## F11, wherever you are.
+func _other_screen() -> void:
+	settings.full_screen = not settings.full_screen
+	settings.write()
+	if not _aside:
+		get_window().mode = Window.MODE_FULLSCREEN if settings.full_screen else Window.MODE_WINDOWED
+
+
+func quit() -> void:
+	settings.write()
+	get_tree().quit()
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		settings.write()                         # Alt+F4, with the card open
 	# losing the window pauses, so nothing is missed
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and playing and not get_tree().paused and not ("--autoplay" in OS.get_cmdline_user_args()):
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and playing and not get_tree().paused and not _aside and not ("--autoplay" in OS.get_cmdline_user_args()):
 		_set_paused(true)

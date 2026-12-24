@@ -3,7 +3,7 @@ extends SceneTree
 ## with the player's own part in it (when they press, how long they wait, that they look around).
 ##   --headless --audio-driver Dummy --path . --script res://tests/sfx_scenes.gd -- --scene=stay_15 [--out=DIR]
 ## Scenes: stay_15, stay_15_slow (every key as late as it goes, and E is held), stay_16, stay_16_home, leave_14, leave_15,
-## leave_15_slow. One after another with commas; side by side is quicker: one Godot for each.
+## leave_15_slow, and talking_1, talking_2, talking_3: the two small voices, in each of the three ways. One after another with commas; side by side is quicker: one Godot for each.
 ## Nobody has listened to what comes out. tests/sfx_tune.py measures it.
 
 var sfx: Node
@@ -32,7 +32,7 @@ func _initialize() -> void:
 		marks.clear()
 		capture.clear_buffer()
 		bed.clear_buffer()
-		await call("_" + scene.trim_suffix("_slow").trim_suffix("_home"), scene)
+		await call("_" + scene.trim_suffix("_slow").trim_suffix("_home").rstrip("_123") if scene.begins_with("talking") else "_" + scene.trim_suffix("_slow").trim_suffix("_home"), scene)
 		await _until(marks.back()[0] + 0.7)
 		_save(scene, capture)
 		_save(scene + "_music", bed)
@@ -284,3 +284,37 @@ func _leave_15(name: String) -> void:
 func u_press(slow: bool) -> void:
 	_mark("music_go" + (", by itself" if slow else ""))
 	sfx.music_go()
+
+
+## A few lines that are in the game, of both of them: in the quiet room, again with music, and what is left of it when next door has
+## forgotten you.
+func _talking(scene: String) -> void:
+	sfx.talk_as = int(scene.right(1))
+	seed(11)                                     # the same words to the same notes, all three times
+	sfx.face(0.5)
+	var lines := [[0.6, "next", "are you there"], [2.5, "you", "yes"], [3.9, "next", "sorry. i always do that"],
+		[6.3, "you", "why are you helping me"], [8.4, "next", "i thought there would be time"]]
+	for from: float in [0.0, 12.0]:
+		if from > 0.0:
+			await _until(from - 1.0)
+			_mark("with music")
+			sfx.music("catch", 0.0)
+		for line: Array in lines:
+			await _until(from + line[0])
+			_says_it(line[1], line[2])
+	await _until(23.0)
+	sfx.music_stop(1.0)
+	await _until(24.6)
+	sfx.next_exact(true)
+	_says_it("next", "i like the tests")
+	await _until(26.3)
+	_mark("end")
+
+
+func _says_it(who: String, text: String) -> void:
+	_mark(who + ": " + text)
+	if who == "next":
+		sfx.neighbour_tick()
+	else:
+		sfx.blip("under")
+	sfx.talk(who, text, 0.0)

@@ -17,6 +17,7 @@ var places := {}
 
 
 func _initialize() -> void:
+	process_frame.connect(func() -> void: root.position = Vector2i(6000, 6000), CONNECT_ONE_SHOT)      # --position alone leaves a third of the window on the screen
 	go()
 
 
@@ -88,7 +89,7 @@ func one_line() -> void:
 	var cam: Camera3D = main.player.camera
 	var head: Rect2 = main.world.keep_off_rects()[0]
 	var middle := head.get_center()
-	var up := rad_to_deg(asin(cam.project_ray_normal(Vector2(640, middle.y)).y)) if head.has_area() else 0.0
+	var up := rad_to_deg(asin(cam.project_ray_normal(Vector2(hud._hud.size.x * 0.5, middle.y)).y)) if head.has_area() else 0.0
 	print("== '%s', '%s': next door's head is %.1f degrees up" % [text, hud._key_over.text, up])
 	var step := 0.0
 	while step <= 14.0:

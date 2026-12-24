@@ -14,6 +14,7 @@ var t0 := 0.0
 
 
 func _initialize() -> void:
+	process_frame.connect(func() -> void: root.position = Vector2i(6000, 6000), CONNECT_ONE_SHOT)      # --position alone leaves a third of the window on the screen
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
 	var file := FileAccess.open("res://story/v2_script.txt", FileAccess.READ)
 	var rx := RegEx.create_from_string("^(\\d+\\.\\d+\\w*)\\s+(\\w+)\\s+(.+)$")

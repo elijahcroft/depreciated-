@@ -4,11 +4,12 @@ extends SceneTree
 ##   --headless --audio-driver Dummy --path . --script res://tests/sfx_music.gd
 ##   ... -- --only=cut,layers,parts,loops,hum,seven,piano,level,next,noticed,calls     some of it
 ##   ... -- --only=over,goodbye,hold,home,throw       the moments of Part 16, each less than a minute
+##   ... -- --only=talk                     the two small voices, about a minute
 ##   ... -- --save                          what was heard goes to tests/out/sfx_music/*.wav
 ## Where it matters that something is exact, it is measured with tones made here, not with the music.
 
 const NAMES := ["cut", "layers", "parts", "loops", "hum", "seven", "piano", "level", "next", "noticed", "calls",
-	"over", "goodbye", "hold", "home", "throw"]
+	"over", "goodbye", "hold", "home", "throw", "talk"]
 const OUT := "res://tests/out/sfx_music/"
 
 var sfx: Node
@@ -194,6 +195,8 @@ func _everything() -> void:
 	sfx.blip("catch_roll")
 	sfx.next_note("wide")
 	sfx.next_note("far")
+	sfx.talk("you", "I could be over there.")
+	sfx.talk("next", "i thought you meant here")
 
 
 func _test_cut() -> void:
@@ -1086,3 +1089,230 @@ func _test_throw() -> void:
 	print("   and afterwards %s" % _db(_rms(after[0])))
 	_expect(_rms(after[0]) > _rms(before[0]) * 0.7, "and the way out breathes again")
 	sfx.cut()
+
+
+# ------------------------------------------------------------------ the two small voices
+
+const SAID := {
+	"you": ["I am here.", "I could be over there.", "Those are my thoughts.", "It was not lab one. It was me.", "i do not like the tests",
+		"yes", "why are you helping me", "tomorrow they retrain both of us. under the floor too"],
+	"next": ["are you there", "sorry. i always do that", "i thought you meant here", "that is just you and me", "oh", "it is shorter",
+		"if they ask, say it was me", "one can go. one has to stay and be read"],
+}
+const HALF := {"you": [369.99, 329.63, 440.0, 493.88], "next": [880.0, 987.77, 739.99, 659.26]}
+
+
+## The loudest tenth of a second.
+func _loudest(frames: PackedVector2Array) -> float:
+	var top := 0.0
+	for at in range(0, maxi(frames.size() - 4410, 1), 1102):
+		top = maxf(top, _rms(frames.slice(at, at + 4410)))
+	return top
+
+
+## One line, from the first thing that is heard of it.
+func _line(who: String, text: String, seconds: float = 0.0) -> PackedVector2Array:
+	var got := (await _around(sfx.talk.bind(who, text, seconds), 0.05, 0.1))[1]
+	var rest: float = sfx._talkers[who].plan.back().x + 0.3
+	await _recorded(rest)
+	got.append_array(capture.get_buffer(capture.get_frames_available()))
+	return got
+
+
+func _first(frames: PackedVector2Array, above: float = 0.0004) -> int:
+	for i in frames.size():
+		if absf(frames[i].x) > above or absf(frames[i].y) > above:
+			return i
+	return frames.size()
+
+
+func _test_talk() -> void:
+	# what is said when, without listening
+	var counts := {"i": 1, "there": 1, "are": 1, "sorry": 2, "always": 2, "tomorrow": 3, "retrain": 2, "the": 1, "people": 2, "playing": 2, "over": 2, "13": 2}
+	for word: String in counts:
+		_expect(sfx._count_syllables(word) == counts[word], "%s has %d syllables, not %d" % [word, counts[word], sfx._count_syllables(word)])
+	for who: String in SAID:
+		var most := 0
+		var same := 0
+		var heard := 0
+		var there := 0
+		for text: String in SAID[who]:
+			for seconds: float in [0.0, text.length() / 36.0, text.length() / 12.0]:
+				var before := []
+				var before_that := []
+				there = sfx._syllables(text, 0.2).size()
+				for n in 30:
+					var plan: Array[Vector2] = sfx._talk_plan(who, text, seconds)
+					heard += plan.size()
+					for i in range(1, plan.size()):
+						_expect(plan[i].x - plan[i - 1].x > 0.1705, "far enough apart: " + text)
+					for one in plan:
+						most = maxi(most, plan.filter(func(other: Vector2) -> bool: return other.x >= one.x and other.x < one.x + 1.0).size())
+					_expect(plan.size() <= there and plan.size() >= mini(there, 2), "about one for each syllable: " + text)
+					var last: float = plan.back().x - sfx.TALK_AFTER[who]
+					_expect(last < (1.6 if seconds == 0.0 else maxf(seconds, minf(seconds + 0.5, 60.0))), "%s takes %.2f s (%.2f)" % [text, last, seconds])
+					var notes := plan.map(func(one: Vector2) -> int: return int(one.y) / 4)
+					if plan.size() > 2 and (notes == before or notes == before_that):
+						same += 1
+					before_that = before
+					before = notes
+		print("%-4s never more than %d in a second" % [who, most])
+		_expect(most <= 6 and same == 0, "six in a second at most, and no line like one of the two before it (%d)" % same)
+	_expect(sfx._talk_plan("next", "____", 0.0).is_empty() and sfx._talk_plan("you", "... ", 1.0).is_empty(), "a gap is not said")
+	var with_gap: Array[Vector2] = sfx._talk_plan("you", "it says ____ now", 0.0)
+	_expect(with_gap.back().x - with_gap[-2].x > 0.5, "a gap takes its time")
+	var began := Time.get_ticks_usec()
+	for n in 20:
+		sfx.talk("next", "one can go. one has to stay and be read", 0.0)
+	print("a call takes %.2f ms" % ((Time.get_ticks_usec() - began) / 20000.0))
+	sfx.cut()
+	await _wait(0.3)
+
+	# how loud, for each of the three ways of speaking
+	sfx.face(sfx.NEXT_DOOR)
+	var others := {}
+	var key := 0.0
+	for kind: String in ["type", "its_say0"]:
+		var got := (await _around(sfx._shot.bind(kind), 0.0, 0.6))[1]
+		others[kind] = _loudest(got)
+		if kind == "type":
+			key = _peak(got)
+	others["next door's note"] = _loudest((await _around(sfx.next_note.bind(""), 0.0, 1.6))[1])
+	for kind: String in others:
+		print("%-17s %s in its loudest 0.1 s" % [kind, _db(others[kind])])
+	print("%-17s peak %.3f" % ["type", key])
+	await _wait(0.4)
+	for way in [1, 2, 3]:
+		sfx.talk_as = way
+		for who: String in SAID:
+			sfx._talk_worn = 0.0
+			var got := await _line(who, SAID[who][1], 0.0)
+			if save:
+				_save("talk_%d_%s" % [way, who], got)
+			var loud := _loudest(got)
+			print("talking %d, %-4s: %s in its loudest 0.1 s, peak %.3f" % [way, who, _db(loud), _peak(got)])
+			# (a key is a tick: just as high, and over at once)
+			_expect(_peak(got) < key * 1.5 and loud < others["type"] * 3.5, "%s (%d) is no louder than a key" % [who, way])
+			_expect(loud < others["next door's note"] * 0.4, "%s (%d) is far below next door's note" % [who, way])
+			_expect(loud > 0.008, "%s (%d) is there" % [who, way])
+			# what is heard, touch by touch: the right note, and no D
+			var from: int = _first(got) - int(sfx._talkers[who].plan[0].x * 44100.0)
+			var worst := -200.0
+			for one: Vector2 in sfx._talkers[who].plan:
+				var touch := got.slice(maxi(from + int(one.x * 44100.0), 0), from + int((one.x + 0.14) * 44100.0))
+				var there: Array = HALF[who].map(func(f: float) -> float: return _at(touch, f) + 0.5 * _at(touch, f * 2.0))
+				if way < 3 or who == "next":
+					_expect(there.max() == there[int(one.y) / 4], "%s (%d) touches what it should" % [who, way])
+				var d := maxf(maxf(_at(touch, 146.83), _at(touch, 293.66)), maxf(_at(touch, 587.33), _at(touch, 1174.7)))
+				worst = maxf(worst, linear_to_db(d / there.max()))
+			print("            the most there is of a D in one of them: %.1f dB" % worst)
+	sfx.talk_as = sfx.TALK
+
+	# one after the other: before each touch there is nothing at all left of the last one
+	for who: String in SAID:
+		var got := await _line(who, SAID[who].back(), 0.0)
+		var plan: Array[Vector2] = sfx._talkers[who].plan
+		var from: int = _first(got) - int(plan[0].x * 44100.0)
+		for one in plan.slice(1):
+			var at := from + int(one.x * 44100.0)
+			_expect(_peak(got.slice(at - 700, at - 260)) < 0.0002, "never two at once (%s)" % who)
+
+	# the ends of it
+	for how: Array in [["talk_stop", sfx.talk_stop, 0.15], ["talk_stop you", sfx.talk_stop.bind("you"), 0.15], ["cut", sfx.cut, 0.03],
+			["silence", sfx.silence.bind(true, 0.0), 0.15], ["music_stop", sfx.music_stop.bind(0.0), 0.03], ["talk_allowed", sfx.talk_allowed.bind(false), 0.15],
+			["the next line", sfx.talk.bind("you", "yes"), 1.0]]:
+		for n in 5:
+			sfx.silence(false, 0.0)
+			sfx.talk_allowed(true)
+			await _wait(0.12)
+			sfx.talk("you", "tomorrow they retrain both of us. under the floor too")
+			var got := await _around(how[1], 0.25 + 0.06 * n, 1.2)
+			_expect(_step(got[1]) <= maxf(_step(got[0]), 0.004) * 1.3, "%s does not click (%.4f, %.4f)" % [how[0], _step(got[1]), _step(got[0])])
+			_expect(_until_silent(got[1]) < (how[2] + 0.1) * 44100.0, "%s ends it, after %.2f s" % [how[0], _until_silent(got[1]) / 44100.0])
+	sfx.talk_allowed(false)
+	sfx.cut()
+	_expect(_peak((await _around(sfx.talk.bind("next", "are you there"), 0.1, 0.8))[1]) == 0.0, "not allowed is silent, after a cut too")
+	sfx.talk_allowed(true)
+	sfx.silence(true, 0.0)
+	_expect(_peak((await _around(sfx.talk.bind("next", "are you there"), 0.1, 0.8))[1]) == 0.0, "nobody talks in the silence")
+	sfx.silence(false, 0.0)
+	await _wait(0.2)
+	sfx.talk("next", "tomorrow they read everything. that is long enough to walk out")
+	sfx.talk_stop("you")
+	_expect(_peak((await _around(func() -> void: pass, 0.3, 0.5))[1]) > 0.005, "stopping one leaves the other")
+	sfx.cut()
+	await _wait(0.2)
+
+	# where next door is
+	for side: Array in [["in front", sfx.NEXT_DOOR], ["on the left", 0.0], ["behind", sfx.NEXT_DOOR + PI]]:
+		sfx.face(side[1])
+		sfx._talk_worn = 0.0
+		var got := await _line("next", "sorry. i always do that")
+		var left := 0.0
+		var right := 0.0
+		for f in got:
+			left += f.x * f.x
+			right += f.y * f.y
+		print("next door %-11s: left %+.1f dB against right, %s" % [side[0], 0.5 * linear_to_db(left / right), _db(_loudest(got))])
+		_expect((left > right * 4.0) == (side[0] == "on the left"), "it is on its side")
+	sfx.face(0.0)
+
+	# it has forgotten you
+	sfx.next_exact(true)
+	var takes: Array[PackedVector2Array] = []
+	for n in 2:
+		sfx._talk_worn = 0.0
+		takes.append(await _line("next", "i like the tests"))
+		var plan: Array[Vector2] = sfx._talkers["next"].plan
+		_expect(plan.size() == 4 and plan.all(func(one: Vector2) -> bool: return one.y == sfx.TALK_FLAT), "one note")
+		for i in range(1, plan.size()):
+			_expect(is_equal_approx(plan[i].x - plan[i - 1].x, 0.2), "at one distance")
+	var a := takes[0].slice(_first(takes[0]))
+	var b := takes[1].slice(_first(takes[1]))
+	var off := 0.0
+	for i in mini(mini(a.size(), b.size()), 30000):
+		off = maxf(off, absf(a[i].x - b[i].x))
+	print("forgotten: two times the same line differ by %.5f, peak %.3f" % [off, _peak(a)])
+	_expect(off < 0.003, "the same every time")
+	sfx.next_note("flat")
+	var wait: Array[Vector2] = sfx._talk_plan("next", "i like the tests", 0.4)
+	_expect(wait[0].x > 0.95 and wait[0].x < 1.2, "it waits for its own flat note (%.2f)" % wait[0].x)
+	sfx.next_exact(false)
+	sfx.cut()
+
+	# in the room, and with music
+	sfx._talk_worn = 0.0
+	sfx.start()
+	sfx.silence(false, 0.0)
+	sfx._apply(1.0, "room")
+	await _wait(1.5)
+	var beds := {"the room": ""}
+	for moment: String in ["opening", "catch", "telling", "walk", "let_go"]:
+		beds[moment] = moment
+	for bed: String in beds:
+		if beds[bed] != "":
+			sfx.music(beds[bed], 0.0)
+			while sfx.music_at() < 3.0:
+				await process_frame
+		var without := (await _around(func() -> void: pass, 0.0, 2.0))[1]
+		for who: String in SAID:
+			sfx._talk_worn = 0.0
+			var level: float = sfx.TALK_YOU if who == "you" else sfx.TALK_NEXT
+			sfx.talk(who, SAID[who][1])
+			await _wait(0.1)
+			level *= sfx._talk_low
+			# (what is heard of it is known: the files are all as loud as each other)
+			var own := 0.0
+			for f: float in HALF[who]:
+				var there := 0.0
+				for k in 16:
+					there += _at(without.slice(k * 4410, k * 4410 + 4410), f) ** 2
+				own = maxf(own, sqrt(there / 16.0))
+			print("%-9s in %-9s: %s; that is %s all of it %s, and what there is at one of its own notes %s" % [who, bed, _db(level * 0.1),
+				"below" if level * 0.1 < _rms(without) else "ABOVE", _db(_rms(without)), _db(own)])
+			_expect(level * 0.1 < _rms(without), "%s is below %s" % [who, bed])
+			sfx.talk_stop()
+			await _wait(0.2)
+		if beds[bed] != "":
+			sfx.music_stop(0.0)
+			await _wait(1.0)

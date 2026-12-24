@@ -11,6 +11,7 @@ var facing := 0.0
 
 
 func _initialize() -> void:
+	process_frame.connect(func() -> void: root.position = Vector2i(6000, 6000), CONNECT_ONE_SHOT)      # --position alone leaves a third of the window on the screen
 	go()
 
 

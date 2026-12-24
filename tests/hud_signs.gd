@@ -4,8 +4,12 @@ extends SceneTree
 #   --fixed-fps 60 --script res://tests/hud_signs.gd -- --autoplay --speed=3 --start=first_2 --when=labs
 #   --when=labs|yours|its      what has to be there: LAB 1 and LAB 2, a question of yours, a question of its
 #   --lines=3                  so many things said, one after the other (they are in the script)
+#   --most=1                   and never more than so many at a time
 #   --wall                     also at the wall, right in front of its room
 #   --every=3                  only every third direction
+#   --pitches=20,10            only looking so far up or down
+#   --still                    without the turning
+#   --note=<file>              where every view had them, to compare two builds
 #   --wait=30                  for an older build, which let the words slide: so many frames until they are there
 #   --pics=<folder>
 
@@ -18,9 +22,11 @@ var hud: Node
 var wrong := 0
 var slid := 0.0
 var stepped := 0.0
+var note: FileAccess
 
 
 func _initialize() -> void:
+	process_frame.connect(func() -> void: root.position = Vector2i(6000, 6000), CONNECT_ONE_SHOT)      # --position alone leaves a third of the window on the screen
 	go()
 
 
@@ -138,8 +144,11 @@ func go() -> void:
 		hud._push_door(main.story.T(SAID[i]))
 		await still(0.5)
 	print("== %s: scene '%s', beat %s, %d lines, %d signs, the words at %s" % [tag, main.story.scene, main.story.beat, hud._door_lines.size(), signs().size(), main.story.words_at()])
+	if arg("note", "") != "":
+		note = FileAccess.open(arg("note", ""), FileAccess.WRITE)
 	await all_over(tag)
-	await turning(tag)
+	if arg("still", "") == "":
+		await turning(tag)
 	print("%s: coming back into view, at most %.1f px from where its light has gone meanwhile; round other text, at most %.1f px" % [tag, slid, stepped])
 	print("hud_signs.gd, %s: %s" % [tag, "ok" if wrong == 0 else "%d WRONG" % wrong])
 	quit()
@@ -187,13 +196,16 @@ func still(seconds: float) -> void:
 
 func frame() -> void:
 	hud._door_until = hud._t + 9.0
+	while arg("most", "") != "" and hud._door_lines.size() > arg("most", "").to_int():
+		hud._discard(hud._door_lines.pop_front().label)
 	await RenderingServer.frame_post_draw
 
 
 ## Every place, every direction, every tilt, once everything stands still.
 func all_over(tag: String) -> void:
 	var slow := arg("wait", "0").to_int()
-	for pitch: float in PITCHES:
+	var pitches: Array = Array(arg("pitches", "").split(",", false)).map(func(p: String) -> float: return p.to_float()) if arg("pitches", "") != "" else PITCHES
+	for pitch: float in pitches:
 		var worst := [INF, ""]
 		var where := ""
 		var views := 0
@@ -212,6 +224,8 @@ func all_over(tag: String) -> void:
 							break
 						await frame()
 				var now := nearest()
+				if note != null:
+					note.store_line("%d %s %d %s %.2f %s" % [pitch, at.snapped(Vector2.ONE * 0.01), turn * 15, "-" if now[0] == INF else str(roundi(now[0])), hud._door.modulate.a, " ".join(words().map(func(r: Rect2) -> String: return str(r.position.round())))])
 				if now[0] == INF:
 					continue
 				views += 1

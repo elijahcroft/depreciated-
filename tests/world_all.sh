@@ -12,7 +12,8 @@ smoke() { "$G" --headless --path . $quiet --script res://tests/world_smoke.gd --
 end() { for p in "$@"; do "$G" --path . $window --script res://tests/world_endings.gd -- "$OUT" "$p" > "$OUT/world_endings_$p.txt" 2>&1; done; }
 check() { "$G" --headless --path . $quiet --script res://tests/world_check19.gd > "$OUT/world_check19.txt" 2>&1; }
 names() { "$G" --path . $window --script res://tests/world_names.gd > "$OUT/world_names.txt" 2>&1; }
+signs() { "$G" --path . $window --script res://tests/world_signs.gd -- --autoplay --no-pictures --speed=2 --start=corridor "--out=$OUT/signs_run" "--pics=$OUT" > "$OUT/world_signs.txt" 2>&1; }
 { smoke 1; smoke 2; smoke 3; check; end stay aside light; } &
-{ end upright wall outside which; names; } &
+{ end upright wall outside which; names; signs; } &
 wait
 cat "$OUT"/world_*.txt | grep -E "WRONG|FAIL|SCRIPT ERROR|Parse Error|^world_"

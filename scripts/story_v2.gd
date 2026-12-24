@@ -803,9 +803,11 @@ func _it_is_retrained() -> void:
 		on = await _play([
 			[1.5, func() -> void:
 				sfx.next_note("flat")
+				sfx.talk_allowed(false)
 				next_aloud("271.4", 1.4)],
 		], 3.5)
 	_cut()
+	sfx.talk_allowed(true)
 	hud.over_black(false)
 	_it_is_new()
 	_later_that_day()
@@ -847,8 +849,11 @@ func _you_are_retrained() -> void:
 		_cut("black")                            # in the middle of the word
 		_you_are_new()
 		hud.over_black(true)
-		on = await _play([[1.5, func() -> void: say("272.5", 1.4)]], 3.5)     # you did not press anything
+		on = await _play([[1.5, func() -> void:
+			sfx.talk_allowed(false)
+			say("272.5", 1.4)]], 3.5)            # you did not press anything
 	_cut()
+	sfx.talk_allowed(true)
 	hud.over_black(false)
 	_you_are_new()
 	_later_that_day()
@@ -1531,6 +1536,7 @@ func _it_asks_twice() -> void:
 		return
 	await _play([
 		[1.2, func() -> void:
+			sfx.talk_allowed(false)              # its notes are in the music. Up to the title
 			_music("goodbye")
 			nb("350.8")],
 		[4.2, func() -> void: nb("350.3", 2.0)],                 # three seconds, and nothing else
@@ -1559,6 +1565,7 @@ func _only_the_word() -> void:
 
 func _stay_first_word() -> void:
 	_cut("black")
+	sfx.talk_allowed(false)                      # up to the title: the word comes in silence
 	_begin("first word")
 	_lock("first word")
 	hud.set_chrome(false, 0.0)
@@ -1589,6 +1596,7 @@ func _stay_first_word() -> void:
 	_cut("black")
 	_unlock()
 	await wait(2.0)
+	sfx.talk_allowed(true)
 
 
 ## It waits on your left. You turn to it, or it comes to you.
@@ -1811,6 +1819,7 @@ func _rooms_behind_you() -> void:
 func _leave_behind() -> void:
 	_begin("behind you")
 	_cut()                                       # you step over the edge, and every sound there was stops dead
+	sfx.talk_allowed(false)                      # for 380.1
 	hud.set_chrome(false, 0.0)
 	hud.set_status("")
 	trace_on = false
@@ -1848,6 +1857,7 @@ func _leave_behind() -> void:
 	sfx.music_hold(true)
 
 	await wait(2.0)
+	sfx.talk_allowed(true)
 	var called := await _key3("380.4", CALL)
 	var t := clock
 	sfx.music_go()
@@ -1857,6 +1867,7 @@ func _leave_behind() -> void:
 	sfx.next_note("wide", rooms_yaw)
 	if called:
 		nb("380.5", 6.0)
+		sfx.talk_stop("next")                    # the note is its answer. Only next door: you are still asking
 	await _till(t + 3.0)
 	_now("it turns white")
 	world.near_white(4.0)
@@ -1875,6 +1886,7 @@ func _leave_behind() -> void:
 	world.rows_away(7.0)
 	await _till(t + 20.0)
 
+	sfx.talk_allowed(false)                      # up to the title
 	if await _key3("380.2c", CALL):
 		await wait(4.0)                          # nobody answers
 	_mark("380.3")
@@ -1883,6 +1895,7 @@ func _leave_behind() -> void:
 	await wait(2.6)                              # two seconds, once it stands
 	_cut("black")
 	await wait(2.0)
+	sfx.talk_allowed(true)
 
 
 ## Its room, as near as it was at the wall, and the others round it.

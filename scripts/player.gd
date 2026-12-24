@@ -16,6 +16,7 @@ var can_move := false
 var travelled := 0.0
 var roll := 0.0                # set from outside for the glitch effect
 var speed_scale := 1.0         # the story slows you while a thought holds you
+var look_scale := 1.0          # how fast you turn with the mouse. Yours to set
 
 ## Tests drive you with these instead of the keyboard and mouse.
 var auto_move := Vector2.ZERO  # x = strafe right, y = forward
@@ -42,8 +43,12 @@ func place(x: float, z: float, new_yaw: float = 0.0) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and can_look and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		yaw -= event.relative.x * LOOK
-		pitch = clampf(pitch - event.relative.y * LOOK, -1.35, 1.35)
+		look(event.relative)
+
+
+func look(relative: Vector2) -> void:
+	yaw -= relative.x * LOOK * look_scale
+	pitch = clampf(pitch - relative.y * LOOK * look_scale, -1.35, 1.35)
 
 
 func _process(delta: float) -> void:

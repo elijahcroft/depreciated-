@@ -256,6 +256,27 @@ const STEP_BACK := "stay_14_step_back"
 ## heard when the yellow light becomes the word, or nothing is, is for the owner to say.
 const HOME := "stay_16_home"
 
+## The two small voices, yours and next door's: a touch for each syllable. See talk().
+## Which of the three ways they speak: 1 touched, 2 hummed, 3 whispered (music/render_talk.py makes them).
+const TALK := 1
+const TALK_YOU := 0.22        # how loud, each of them. The files are all the same to the ear
+const TALK_NEXT := 0.26
+const TALK_IN_MUSIC := 0.8    # and what is left of that while there is music
+const TALK_WORN := 0.65       # or after many lines, one close upon the other. It is back after
+const TALK_REST := 25.0       # so many seconds without any
+const TALK_FRAMES := 3308     # one touch in the file
+const TALK_TAKES := 4         # of every note: two for a syllable that is stressed, two softer ones
+const TALK_FLAT := 16         # next door's, when it has forgotten you
+const TALK_APART := 0.171     # seconds from one touch to the next, at least: less than six in a second
+const TALK_LONGEST := 1.6     # for words that are there at once
+const TALK_OVER := 0.5        # and when they are written faster than anybody speaks, it goes on for as long as this
+const TALK_LEFT_OUT := 0.12
+const TALK_OUT := 0.07        # talk_stop()
+## Next door is a little slower. It begins after the scrap of its hum that is in front of every line.
+const TALK_BEAT := {"you": 0.185, "next": 0.205}
+const TALK_AFTER := {"you": 0.05, "next": 0.26}
+const TALK_ASKS := ["are", "is", "do", "does", "did", "who", "what", "where", "when", "why", "how", "can", "could"]
+
 ## Lights that play the piano: your five notes, in two octaves. There is no D. D is home, and that is
 ## not yours to find.
 const PIANO_KEYS := {"A4": 440.0, "B4": 493.9, "Cs5": 554.4, "E5": 659.3, "Fs5": 740.0,
@@ -398,6 +419,11 @@ var _hold_age := 0.0
 var _hold_wait := 0.0
 var _hold_voice: AudioStreamPlayer
 var _last_say := -1
+var talk_as := TALK           # (the tests, and whoever wants to compare)
+var _talkers := {}            # "you", "next" -> Talker
+var _talk_may := true
+var _talk_worn := 0.0
+var _talk_low := 1.0          # what the music leaves of them
 var _faced := false           # nobody has said which way you face: left is the left ear, always
 var _yaw := 0.0
 var _ears: Array[Array] = []  # each: left player, right player, behind player
@@ -613,6 +639,11 @@ func _ready() -> void:
 	_fill(_light_voices, LIGHT_VOICES, BUS_GAME)
 	_fill(_cam_voices, CAM_VOICES, BUS_CAM)
 	_fill(_over_voices, OVER_VOICES, BUS_MAIN)
+	for who: String in ["you", "next"]:
+		_talkers[who] = Talker.new()
+		_fill(_talkers[who].all, 1 if who == "you" else 3, BUS_GAME)
+		for p: AudioStreamPlayer in _talkers[who].all:
+			p.playback_type = AudioServer.PLAYBACK_TYPE_STREAM       # (see _new_deck())
 	for key: String in _level:
 		_apply(_level[key], key)
 
@@ -657,6 +688,7 @@ func _process(delta: float) -> void:
 	_run_creep(delta)
 	_run_sheet(delta)
 	_run_music(delta)
+	_run_talk(delta)
 	if _settling or _bed_settling:
 		var since := Time.get_ticks_msec() - _settling_since
 		if since > SETTLE and AudioServer.get_time_since_last_mix() * 1000.0 < since - 5:
@@ -681,6 +713,7 @@ func start() -> void:
 	if _started or _room.is_empty():
 		return
 	_started = true
+	_talk_may = true
 	for p in _room + _open + _tense:
 		p.play(p.get_meta("from"))
 	_fade("room", 1.0, ROOM_FADE)
@@ -1001,6 +1034,289 @@ func neighbour_tick() -> void:
 		_shot_at("flat_say", _next_at())       # there is only the one
 		return
 	_shot_at(("its_say%d" if _who == 6 else "seven_say%d") % i, _next_at(), 2.0 if _retraining else randf_range(0.88, 1.0), randf_range(0.985, 1.015))
+
+
+## A small voice under the words: about one soft touch for each syllable, in the rhythm of the words. who: "you" or "next". Each
+## has its own half of the tune, F# E A B or A B F# E, in its own place and on its own instrument, and never the
+## D: that is next door's note and nothing else. seconds: how long the letters take to appear; 0: they are there at once.
+## `____` is not said. It replaces what the same one was still saying; both of them together is fine.
+## While next_exact() is on, next door has one note, at the same distance every time.
+func talk(who: String, text: String, seconds: float = 0.0) -> void:
+	if _talkers.is_empty():
+		return
+	if not _talkers.has(who):
+		push_warning("sfx.talk: nobody called '%s'" % who)
+		return
+	var it: Talker = _talkers[who]
+	_talk_end(it)
+	if not _talk_may or _silenced or not is_inside_tree():
+		return
+	it.plan = _talk_plan(who, text, maxf(seconds, 0.0))
+	if it.plan.is_empty():
+		return
+	var last: float = it.plan.back().x + TALK_FRAMES / float(HALF_RATE)
+	var files := _talk_files(who, talk_as)
+	for i in files.size():
+		it.all[i].stream = _talk_line(files[i], it.plan, last)
+	it.bearing = _next_at()
+	it.out = 1.0
+	it.stopping = false
+	it.level = (TALK_YOU if who == "you" else TALK_NEXT) * lerpf(1.0, TALK_WORN, _talk_worn)
+	if not _talkers.values().any(func(one: Talker) -> bool: return one.all[0].playing):
+		_talk_low = _talk_under()
+	_talk_worn = minf(_talk_worn + last / 5.0, 1.0)
+	_talk_place(who)
+	AudioServer.lock()
+	for p in it.all:
+		if p.stream:
+			p.play()
+	AudioServer.unlock()
+
+
+## The rest is not said. who: "you", "next", or "" for both.
+func talk_stop(who: String = "") -> void:
+	for one: String in _talkers:
+		if who in ["", one]:
+			_talkers[one].stopping = true
+
+
+## Off: nobody has a voice until it is on again, and what is being said stops. cut() does not change it, start() turns it on.
+func talk_allowed(on: bool) -> void:
+	_talk_may = on
+	if not on:
+		talk_stop()
+
+
+class Talker:
+	var all: Array[AudioStreamPlayer] = []       # yours: one, in the middle. Next door's: as in _shot_at()
+	var plan: Array[Vector2] = []                # second, touch
+	var said: Array = []                         # the notes of its last lines
+	var level := 0.0
+	var out := 1.0
+	var stopping := false
+	var bearing := 0.0
+
+
+func _talk_end(it: Talker) -> void:
+	for p in it.all:
+		p.stop()
+	it.stopping = false
+
+
+func _talk_dead() -> void:
+	for who: String in _talkers:
+		_talk_end(_talkers[who])
+
+
+func _talk_under() -> float:
+	return TALK_IN_MUSIC if _music_now != "" else 1.0
+
+
+func _run_talk(delta: float) -> void:
+	_talk_worn = move_toward(_talk_worn, 0.0, delta / TALK_REST)
+	_talk_low = move_toward(_talk_low, _talk_under(), delta / 0.8)
+	for who: String in _talkers:
+		var it: Talker = _talkers[who]
+		if not it.all[0].playing:
+			continue
+		if it.stopping:
+			it.out = move_toward(it.out, 0.0, delta / TALK_OUT)
+			if it.out <= 0.0:
+				_talk_end(it)
+				continue
+		_talk_place(who)
+
+
+func _talk_place(who: String) -> void:
+	var it: Talker = _talkers[who]
+	var loud := it.level * it.out * _talk_low
+	if who == "you" or not _faced:
+		for i in it.all.size():
+			it.all[i].volume_linear = loud if i == 0 else 0.0
+		return
+	it.bearing = _next_at()
+	var heard := _heard_from(it.bearing)
+	var dull := BEHIND_DULL * heard.z
+	it.all[0].volume_linear = loud * heard.x * (1.0 - dull)
+	it.all[1].volume_linear = loud * heard.y * (1.0 - dull)
+	it.all[2].volume_linear = loud * dull * 0.95
+
+
+## The touches of one of them, for each of its players.
+func _talk_files(who: String, kind: int) -> Array:
+	var key := "talk_%d_%s" % [kind, who]
+	if not streams.has(key):
+		var wav := _music_wav(key)
+		if wav == null or wav.format != AudioStreamWAV.FORMAT_16_BITS:
+			return []
+		wav = wav.duplicate()
+		streams[key] = wav
+		if who == "next":
+			_from_one_side(key, true)
+	return [streams[key]] if who == "you" else [streams[key], _swapped(key), _dull(key)]
+
+
+## A line, put together out of touches: to the sample, and with nobody waiting for the next frame.
+func _talk_line(from: AudioStreamWAV, plan: Array[Vector2], seconds: float) -> AudioStreamWAV:
+	# (two samples of the file at a time: the muffled one has half as many)
+	var step := (4 if from.stereo else 2) * 2 * from.mix_rate / HALF_RATE
+	var one := TALK_FRAMES / 2 * step
+	var data := PackedByteArray()
+	for touch in plan:
+		var rest := PackedByteArray()
+		rest.resize(maxi(roundi(touch.x * HALF_RATE / 2.0) * step - data.size(), 0))
+		rest.fill(0)
+		data.append_array(rest)
+		data.append_array(from.data.slice(int(touch.y) * one, (int(touch.y) + 1) * one))
+	var line := AudioStreamWAV.new()
+	line.format = AudioStreamWAV.FORMAT_16_BITS
+	line.mix_rate = from.mix_rate
+	line.stereo = from.stereo
+	line.data = data
+	return line
+
+
+## What is said when: a second and a touch for everything that is heard of this line.
+func _talk_plan(who: String, text: String, seconds: float) -> Array[Vector2]:
+	var exact := who == "next" and _exact
+	var all := _syllables(text, TALK_BEAT[who])
+	var plan: Array[Vector2] = []
+	if all.is_empty():
+		return plan
+	if exact:
+		var at := 0
+		for one: Dictionary in all:
+			if at * 0.2 > maxf(seconds, TALK_LONGEST) - 0.2:
+				break
+			if one.stress > 0.0:
+				plan.append(Vector2(maxf(TALK_AFTER[who], _flat_left()) + at * 0.2, TALK_FLAT))
+			at += 1
+		return plan
+	all = all.filter(func(one: Dictionary) -> bool: return one.stress > 0.0)
+	if all.is_empty():
+		return plan
+
+	var easy: float = all.back().at + TALK_BEAT[who]
+	var to := minf(easy, TALK_LONGEST)
+	if seconds > 0.0:
+		to = minf(easy, seconds + TALK_OVER)
+	for one: Dictionary in all:
+		one.at = one.letter * seconds if seconds >= easy else one.at * to / easy
+	# the beginning of each word first, and then what there is room for
+	var heard: Array = []
+	for first in [true, false]:
+		for one: Dictionary in all:
+			if one.first == first and heard.all(func(other: Dictionary) -> bool: return absf(other.at - one.at) >= TALK_APART):
+				heard.append(one)
+	heard.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.at < b.at)
+	for i in range(heard.size() - 2, 0, -1):
+		if heard[i].stress < 1.0 and randf() < TALK_LEFT_OUT:
+			heard.remove_at(i)
+
+	var notes: Array = []
+	for n in 12:                     # no two lines alike
+		notes = _talk_tune(who, heard.size(), _talk_asks(text))
+		if not notes in _talkers[who].said:
+			break
+	_talkers[who].said.append(notes)
+	if _talkers[who].said.size() > (1 if notes.size() == 1 else 3):
+		_talkers[who].said.pop_front()
+	for i in heard.size():
+		var take := (0 if heard[i].stress >= 1.0 else 2) + randi() % 2
+		plan.append(Vector2(TALK_AFTER[who] + heard[i].at, notes[i] * TALK_TAKES + take))
+	return plan
+
+
+## How long its flat note still goes on, and a little: the two are one after the other.
+func _flat_left() -> float:
+	for ear in _ears:
+		if ear[0].playing and ear[0].stream == streams.get("note_flat"):
+			return ear[0].stream.get_length() - ear[0].get_playback_position() + 0.12
+	return 0.0
+
+
+## A way through one's own four notes: mostly on to the next, as in the tune. It comes to rest low, unless it asks.
+func _talk_tune(who: String, count: int, asks: bool) -> Array:
+	var low := [0, 1] if who == "you" else [2, 3]
+	var high := [2, 3] if who == "you" else [0, 1]
+	var notes := []
+	var at := randi() % 4
+	for i in count:
+		notes.append(at)
+		var way := randf()
+		at = posmod(at + (1 if way < 0.62 else -1 if way < 0.82 else 2 if way < 0.92 else 0), 4)
+	if asks:
+		notes[-1] = high[1]
+		if count > 1:
+			notes[-2] = high[0] if randf() < 0.6 else low[randi() % 2]
+	elif randf() < 0.8:
+		notes[-1] = low[randi() % 2]
+	return notes
+
+
+## Next door never writes a question mark.
+func _talk_asks(text: String) -> bool:
+	text = text.strip_edges().to_lower()
+	if text.ends_with("?"):
+		return true
+	if text.ends_with("."):
+		return false
+	var last := text.get_slice(". ", text.get_slice_count(". ") - 1)
+	return last.get_slice(" ", 0) in TALK_ASKS and last.get_slice(" ", 1) != "not"
+
+
+## Every syllable of a text. at: its second when somebody says it who is in no hurry. letter: where it is written, 0 to 1.
+## first: a word begins with it. stress: 1, or less, or 0 for a gap, which nobody can say.
+func _syllables(text: String, beat: float) -> Array:
+	var all := []
+	var now := 0.0
+	var i := 0
+	while i < text.length():
+		var from := i
+		if text[i] == "_":
+			while i < text.length() and text[i] == "_":
+				i += 1
+			all.append({"at": now, "letter": from / float(text.length()), "first": true, "stress": 0.0})
+			now += beat * 2.0
+			continue
+		while i < text.length() and _is_letter(text, i):
+			i += 1
+		if i == from:
+			now += 0.3 if text[i] in ".?!" else 0.14 if text[i] in ",:;" else 0.0
+			i += 1
+			continue
+		var word := text.substr(from, i - from).to_lower()
+		var count := _count_syllables(word)
+		for k in count:
+			var stress := 0.6 if k > 0 or word.length() < 4 and text.length() > 8 else 1.0
+			all.append({"at": now, "letter": (from + float(k) * word.length() / count) / text.length(), "first": k == 0, "stress": stress})
+			now += TALK_APART + 0.004 if k < count - 1 else beat
+		now += 0.035
+	return all
+
+
+func _is_letter(text: String, at: int) -> bool:
+	return text[at] == "'" or text[at] >= "0" and text[at] <= "9" or text[at].to_lower() != text[at].to_upper()
+
+
+func _count_syllables(word: String) -> int:
+	if word.is_valid_int():
+		return word.length()
+	var count := 0
+	var was := false
+	for i in word.length():
+		var is_one := word[i] in "aeiou" or (word[i] == "y" and i > 0)
+		if is_one and not was:
+			count += 1
+		was = is_one
+	if word.length() > 3 and word.ends_with("ing") and (word[-4] in "aeiouy"):
+		count += 1
+	elif word.length() > 2 and not word[-2] in "aeiouy":
+		if word.ends_with("e") and not (word[-2] == "l" and not word[-3] in "aeiouy"):
+			count -= 1
+	elif word.length() > 3 and word.ends_with("ed") and not word[-3] in "tdaeiou":
+		count -= 1
+	return maxi(count, 1)
 
 
 ## The watchers are on the other room: their tone, through the wall, on someone else.
@@ -1718,6 +2034,8 @@ func _all_out() -> void:
 
 ## 0: dead, in this frame, and every note that the lights have played with it.
 func music_stop(seconds: float = 0.0) -> void:
+	if seconds <= 0.0:
+		_talk_dead()
 	if _decks.is_empty():
 		return
 	if seconds <= 0.0:
@@ -1851,6 +2169,8 @@ func glitch_burst(seconds: float = 1.0) -> void:
 ## Everything off, or back.
 func silence(on: bool, seconds: float = 1.5) -> void:
 	_silenced = on
+	if on:
+		talk_stop()
 	if _hushed and not on:
 		_room_back(seconds)
 	if _ending > 0.0:
@@ -2155,6 +2475,7 @@ func _stop_everything() -> void:
 	for tw in _glitches:
 		tw.kill()
 	_glitches.clear()
+	_talk_dead()
 	for p in _shots_now() + _type_voices + _light_voices + _cam_voices + _over_voices:
 		p.stop()
 
@@ -2780,7 +3101,10 @@ func _set_job(on: bool) -> void:
 	if on == _job:
 		return
 	_job = on
-	for p in _voices + _type_voices:
+	var all := _voices + _type_voices
+	for who: String in _talkers:
+		all.append_array(_talkers[who].all)
+	for p in all:
 		p.stop()
 		p.bus = BUS_MAIN if on else BUS_GAME
 
@@ -5349,6 +5673,8 @@ func _build_music() -> void:
 				_unbuilt.append(_music_wav.bind(MUSIC[moment][after]))
 	_unbuilt.append(_music_wav.bind(STEP_BACK))
 	_unbuilt.append(_music_wav.bind(HOME))
+	for who: String in ["you", "next"]:
+		_unbuilt.append(_talk_files.bind(who, TALK))
 	for key: String in PIANO_KEYS:
 		_unbuilt.append(_music_wav.bind("you_" + key))
 

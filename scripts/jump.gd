@@ -1,8 +1,10 @@
 extends CanvasLayer
 ## The "jump to" list, for playtesting. J opens it: on the title, while playing, or while paused.
-## It only asks. main.gd does the jumping.
+## It only asks. main.gd does the jumping. A built game has no list: it names both endings.
 
 signal picked(part: String, kept: Array, hid: Array)
+
+const Notes := preload("res://scripts/notes.gd")
 
 const WIRE := Color("a9dcff")
 const INK := Color("eef4fa")
@@ -113,15 +115,11 @@ func is_open() -> bool:
 
 ## The quiet line in the corner that says the list exists.
 func set_tip(on: bool) -> void:
-	_tip.visible = on
-
-
-func on_tip(at: Vector2) -> bool:
-	return _tip.visible and _tip.get_global_rect().has_point(at)
+	_tip.visible = on and Notes.allowed()
 
 
 func open() -> void:
-	if _open:
+	if _open or not Notes.allowed():
 		return
 	_open = true
 	_was_paused = get_tree().paused

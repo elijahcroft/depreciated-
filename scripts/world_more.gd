@@ -88,6 +88,7 @@ uniform vec3 above : source_color = vec3(1.0);
 uniform float edge = 1000.0;        // a height in the world: over it, it is that other colour
 uniform float open = 0.0;           // 1: it is not in the hall, and no wall is between you
 uniform float foot = 0.0;           // how much of it is hidden from below
+uniform float ground = 0.0;         // 1: it stands behind the edge of a floor, and no light of it hangs below that
 uniform float thick = 46.0;         // metres
 uniform float haze = 1.0;           // the soft light round it
 uniform float crisp = 0.0;          // close to you, what is soft would be nothing but fog
@@ -133,19 +134,20 @@ void fragment() {
 	wide *= sqrt(max(0.0, 1.0 - pow(max(0.0, (h - 0.57) / 0.29), 2.0)));
 	wide *= 0.24 * breath * (1.0 + 0.7 * toward * k);
 	float d = abs(x) / max(wide, 0.004);
-	float body = exp(-pow(d, 2.0 + crisp) * 1.05) * smoothstep(-0.01, 0.24, h) * smoothstep(0.9, 0.74, h);
+	float body = exp(-pow(d, 2.0 + crisp) * 1.05) * smoothstep(-0.01 + 0.01 * ground, mix(0.24, 0.11, ground), h) * smoothstep(0.9, 0.74, h);
 	float over = length(vec2(x, (h - 0.885) * tall) / (vec2(0.14, 0.175) * breath * (1.0 + 0.5 * toward)));
 	body = 1.0 - (1.0 - body) * (1.0 - exp(-pow(over, 2.4 + 1.6 * crisp) * 0.85));
 	// what is left of it for a moment where it has just been has no shape any more
 	body = mix(body, exp(-pow(x / 0.24, 2.0)) * smoothstep(0.0, 0.45, h) * smoothstep(1.0, 0.5, h), late);
 	float up = smoothstep(0.15, 0.5, k);           // over its foot the floor is bright: less of it there
-	float core = solid * smoothstep(mix(0.38, 0.2, up), mix(0.9, 0.72, up), body) * min(amount * 1.3, 1.0) * mix(1.0, smoothstep(0.366, 0.49, k), foot);
+	float core = solid * smoothstep(mix(0.38, mix(0.2, 0.42, ground), up), mix(0.9, mix(0.72, 0.9, ground), up), body) * min(amount * 1.3, 1.0) * mix(1.0, smoothstep(0.366, 0.49, k), foot) * mix(1.0, smoothstep(0.12, 0.42, k), ground);
 	float inner = noise(vec2(x * 3.0 + 3.0, q.y * 3.2 - clock * 1.5));
 	body *= 0.8 + 0.22 * inner + 0.16 * smoothstep(0.45, 0.8, k) + 0.25 * toward * k;
 	vec2 off = vec2(x, (h - clamp(h, 0.1, 0.9)) * tall);
 	float round_it = 0.2 * exp(-dot(off, off) * 5.0) * smoothstep(-0.1, 0.35, h + 0.05) + 0.05 * exp(-dot(off, off) * 1.3);
 	round_it *= haze * (1.0 - smoothstep(1.0, 1.55, length(off)));
 	round_it *= mix(1.0, smoothstep(-0.12, 0.12, h), step(0.5, open));
+	round_it *= mix(1.0, smoothstep(0.0, 0.4 + 0.9 * abs(x), at.y) * smoothstep(-68.95, -67.6, at.z), ground);
 	vec3 c = light_of(color);
 	float line = 0.0;
 	if (edge < 900.0) {
@@ -552,7 +554,9 @@ const THIN_FINE := 2                         # the letters that get thinner are 
 const LEAN := 0.2                            # metres its head is ahead of its foot when it hurries: 6 degrees
 const ONLY_ROOMS := 0.04                     # so much is left of the rooms round the hall while next door is with you
 const HERE := 2.1                            # how far off it stops when it has come back to you
-const WALL_STAND := -11.42                   # in its own room, and no nearer
+const WALL_STAND := -12.95                   # on its own floor, which ends at -12.5, and no nearer
+const WALL_LOOKS := 1.53                     # so much nearer it looks: as large as if it stood right at the wall
+const WALL_TOP := 0.58                       # and never so large that its head is out of the picture
 const LINE_FONT := 48                        # the lines round it
 const BACK_FAR := 60.0                       # how far behind you the two rooms are
 const BACK_TALL := 6.2                       # and next door in it, so that you know who it is
@@ -624,6 +628,7 @@ var tall_big := 1.0
 var tall_hold := 0.0                       # your square is yellow for as long as it stands with you
 var tall_near := false                     # it has come back to you
 var tall_only := 0.0                       # the lights, rooms and signs round the hall have made way for it, and stay away
+var stand_off := 0.0                       # at the wall: how far off it looks
 var tall_rise := 0.0                       # how high the small light was that got up
 var tall_step := 0.0                       # which step it is in
 var tall_speed := 0.0
@@ -1823,7 +1828,7 @@ func next_stands(on: bool, seconds: float) -> void:
 	marks_on = stand_marks
 	marks_rate = 1.0 / maxf(seconds, 0.001)
 	solid_rate = marks_rate
-	w._next_light.position = tall_at + Vector3(0, 1.2, 0)
+	w._next_light.position = Vector3(tall_at.x, 1.2, tall_at.z)
 	var mine := _tall_go("down", seconds)
 	if seconds <= 0.0:
 		solid = solid_to
@@ -2020,7 +2025,9 @@ func _tick_tall(dt: float) -> void:
 	if _stands():
 		# from across the hall it is a little larger than the distance would have it
 		var off: float = w._flat_distance(eye(), tall_p)
-		size *= clampf(off / STAND_FULL, 1.0, STAND_MOST)
+		stand_off = maxf(w._flat_distance(eye(), tall_p + Vector3(WALL_LOOKS, 0, 0)), 0.3)
+		size *= minf(clampf(stand_off / STAND_FULL, 1.0, STAND_MOST) * maxf(off / stand_off, 1.0) * 1.08, (eye().y + WALL_TOP * off) / 1.88)
+		high -= 0.1 * size                      # its foot is on the floor, and not over it
 	if u >= 1.0 and tall_now in ["return", "up"]:
 		tall_now = "here" if tall_now == "return" else "wall"
 	elif u >= 1.0 and tall_now in ["come", "past", "to", "back", "edge"]:
@@ -2067,6 +2074,7 @@ func _tick_tall(dt: float) -> void:
 		if was.distance_to(tall_p) > 6.0:
 			tall_lean = Vector2.ZERO
 	var light := tall_light * fade * (0.98 + 0.06 * sin(c * 2.3) + 0.04 * sin(c * 5.1))
+	var close := 1.0 - smoothstep(2.6, 5.5, w._flat_distance(tall_at, eye())) if _stands() else 0.0      # you right at the wall
 	var hole: Vector2 = w._hole
 	var last := tall_at
 	for i in tall_nodes.size():
@@ -2085,13 +2093,14 @@ func _tick_tall(dt: float) -> void:
 		m.set_shader_parameter("size", size)
 		m.set_shader_parameter("hole", hole)
 		m.set_shader_parameter("foot", foot)
-		m.set_shader_parameter("haze", lerpf(1.0, 0.55, tall_hold))
-		m.set_shader_parameter("crisp", 0.75 * tall_hold)
-		m.set_shader_parameter("solid", 1.0 - smoothstep(6.0, 12.0, w._flat_distance(tall_at, eye())) if i == 0 else 0.0)
+		m.set_shader_parameter("ground", float(_stands()))
+		m.set_shader_parameter("haze", lerpf(1.0, 0.55, maxf(tall_hold, close)))
+		m.set_shader_parameter("crisp", 0.75 * maxf(tall_hold, close))
+		m.set_shader_parameter("solid", 1.0 - smoothstep(6.0, 12.0, stand_off if _stands() else w._flat_distance(tall_at, eye())) if i == 0 else 0.0)
 		# in front of you it is not brighter than you can see who it is
 		m.set_shader_parameter("amount", light * lerpf(1.0, 0.95, tall_hold) if i == 0 else light * 0.2 / i * clampf(off * 1.5, 0.0, 1.0))
 	tall_floor_mat.set_shader_parameter("where", tall_at)
-	tall_floor_mat.set_shader_parameter("amount", light * size)
+	tall_floor_mat.set_shader_parameter("amount", light * (minf(size, STAND_MOST) * 0.8 if _stands() else size))
 	tall_floor_mat.set_shader_parameter("flood", tall_flood)
 	tall_floor_mat.set_shader_parameter("edge", w._out_z)
 	tall_floor_mat.set_shader_parameter("hole", hole)

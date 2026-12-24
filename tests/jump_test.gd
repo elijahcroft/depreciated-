@@ -86,8 +86,8 @@ func _run() -> void:
 	check("it starts on the part being played", game().jump._rows[8].has_focus())
 	await key(KEY_J)
 	check("closing it goes back to the pause card", paused and game().hud._paused.visible and not game().jump.is_open())
-	await click(Vector2(640, 400))
-	check("and a click carries on", not paused)
+	await key(KEY_ESCAPE)
+	check("and Esc carries on", not paused)
 
 	await key(KEY_J)
 	check("J opens it while playing", game().jump.is_open() and paused)

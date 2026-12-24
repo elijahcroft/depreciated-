@@ -25,6 +25,7 @@ var bad := 0
 
 
 func _initialize() -> void:
+	process_frame.connect(func() -> void: root.position = Vector2i(6000, 6000), CONNECT_ONE_SHOT)      # --position alone leaves a part of the window on the screen
 	world = load("res://scripts/world.gd").new()
 	root.add_child(world)
 	you = You.new()

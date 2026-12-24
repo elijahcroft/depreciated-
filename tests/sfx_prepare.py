@@ -9,6 +9,7 @@ Which files, and what is done to them, is read from scripts/sfx.gd:
 - MUSIC_ROUND: it loops. Its own first 64 samples come once more at the end (MUSIC_WRAP): the engine looks
   a few samples past the place where a loop closes, and without them there is a click there, every time.
   If there is silence in front, the last hundredth of a second of that is the end of the loop, coming up.
+- talk_*: the two small voices, music/render_talk.py. All three ways of speaking.
 Nothing in music/ is changed.
 """
 import array
@@ -35,7 +36,7 @@ for files in re.findall(r'"files": \[(.*?)\]', table, re.S) + re.findall(r'"(?:h
 loops = set(names(const("MUSIC_ROUND", r"\]")))
 late = {k: float(v) for k, v in re.findall(r'"(\w+)": ([\d.]+)', const("MUSIC_LATE", r"\n\}"))}
 places = {p.stem: p for p in [*FROM.glob("*.wav"), *(FROM / "lights").glob("*.wav")]}
-used.update(name for name in places if name.startswith("you_"))
+used.update(name for name in places if name.startswith(("you_", "talk_")))
 
 TO.mkdir(exist_ok=True)
 total = 0
@@ -56,6 +57,11 @@ for name in sorted(used):
         f.setparams(params)
         f.writeframes(lead.tobytes() + data)
     total += len(lead) * 2 + len(data)
+    # sfx.gd cuts these into pieces, so they have to stay as they are: not squeezed
+    note = TO / (name + ".wav.import")
+    if name.startswith("talk_") and not note.exists():
+        note.write_text('[remap]\n\nimporter="wav"\ntype="AudioStreamWAV"\n\n[params]\n\nedit/trim=false\nedit/normalize=false\n'
+            "edit/loop_mode=0\ncompress/mode=0\n", encoding="utf-8", newline="\n")
 print(f"{len(used)} files, {len(loops)} of them go round: {total / 1e6:.1f} MB")
 unused = {p.stem for p in TO.glob("*.wav")} - used
 if unused:

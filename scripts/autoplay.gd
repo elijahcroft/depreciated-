@@ -6,6 +6,7 @@ extends Node
 ##   --out=<name>           pictures, log and test notes go to tests/out/<name>/. Never the same folder twice at once.
 ##                          A built game cannot write there: give it a whole path (--out=C:/somewhere/run), or it is user://tests/<name>/
 ##   --start=, --until=     begin at a part (ids in Story.PARTS); stop when this scene begins (names as in story.scene)
+##   --watch                the window stays on the screen. Without it, main.gd moves it away, so that nobody has to look at it
 ##   --speed=4              how much faster than real time
 ##   --jump=us:leave,...    at a scene, a line, "box", "reply" or "cut", jump to a part
 ##   --tour=5               every part of the list from --start on, this many seconds of each

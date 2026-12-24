@@ -44,6 +44,7 @@ func _initialize() -> void:
 		await chapter_five(name)
 		await reading(name)
 		await part_fourteen(name)
+		await talking(name)
 	await cards()
 	hud.queue_free()
 	await frames(2)
@@ -659,6 +660,200 @@ func part_fourteen(name: String) -> void:
 	hud.reset()
 	await create_timer(0.3).timeout
 	check("reset forgets part fourteen", not hud._clock.visible and hud._leak.is_empty() and hud._log.is_empty() and hud._inline_says[0].self_modulate.a == 1.0)
+
+
+## talk_begins and talk_ends: each line of yours and of next door's once, and nobody else's. It ends only if it is
+## hurried or gone while it is being said (SAID_FOR, or SAID_AFTER its last letter), and not for the next one.
+func talking(name: String) -> void:
+	hud.reset()
+	hud.set_layout(name)
+	var heard := []
+	var begins := func(who: String, text: String, seconds: float) -> void: heard.append([who, text, snappedf(seconds, 0.01)])
+	var ends := func(who: String) -> void: heard.append([who])
+	hud.talk_begins.connect(begins)
+	hud.talk_ends.connect(ends)
+	var told := func(what: String, should: Array) -> void:
+		check("%s, talking, %s: %s" % [name, what, heard], heard == should)
+		heard.clear()
+
+	# yours
+	var said := "It is only a test, and I know."
+	var long := snappedf(said.length() / hud.WORD_CPS, 0.01)
+	await hud.word(said, 0.2)
+	told.call("a thought that is soon gone", [["you", said, long], ["you"]])
+	await hud.word(said, 1.5)
+	told.call("a thought", [["you", said, long]])
+	hud.trace_show()
+	await hud.word(said, 0.2)
+	told.call("a thought that stays in the panel", [["you", said, long]])
+	hud.trace_add(said, "ok")
+	await hud.word(said, 0.2)
+	await create_timer(1.0).timeout
+	told.call("a thought that they read", [["you", said, long]])
+	await hud.word_over(said, 3.0, 0.2)
+	told.call("a thought in three seconds", [["you", said, 3.0]])
+	later(0.3, hud.hurry)
+	await hud.word(said, 3.0)
+	told.call("hurried", [["you", said, long], ["you"]])
+	later(long + 0.3, hud.hurry)
+	await hud.word(said, 3.0)
+	told.call("hurried when all of it is there", [["you", said, long], ["you"]])
+	later(hud.SAID_FOR + 0.2, hud.hurry)
+	await hud.word(said, 3.0)
+	told.call("hurried when it has been said", [["you", said, long]])
+	later(3.4, hud.hurry)
+	await hud.word_over(said, 3.0, 2.0)
+	told.call("hurried just after the last letter", [["you", said, 3.0], ["you"]])
+	hud.word(said)
+	await create_timer(0.2).timeout
+	await hud.word("No.", 0.2)
+	told.call("another one before it is there", [["you", said, long], ["you", "No.", snappedf(3 / hud.WORD_CPS, 0.01)]])
+	hud.word(said, 1.0, true)
+	await create_timer(0.2).timeout
+	hud.hide_thought()
+	told.call("taken away", [["you", said, long], ["you"]])
+	hud.word(said, 1.0, true)
+	await create_timer(long + 0.3).timeout
+	hud.hide_thought()
+	told.call("no longer in the middle, but in the panel", [["you", said, long]])
+	await hud.word("Kept.", 0.1, true)
+	heard.clear()
+	await hud.scramble_thought("Changed.", 0.4)
+	hud.hide_thought()
+	told.call("changed by them", [["you"]])
+	await hud.under("not this", 2.0)
+	told.call("under the words", [["you", "not this", 0.0]])
+	await hud.under("not this", 0.6)
+	told.call("under the words, soon gone", [["you", "not this", 0.0], ["you"]])
+	later(1.0, hud.hurry)
+	await hud.under("not this", 3.0)
+	told.call("under the words, hurried", [["you", "not this", 0.0], ["you"]])
+	hud.under("not this", 0.6)
+	await create_timer(0.5).timeout
+	hud.word(said, 2.0)
+	await create_timer(1.0).timeout
+	told.call("it goes while you say something else", [["you", "not this", 0.0], ["you", said, long]])
+	await create_timer(2.5).timeout
+	heard.clear()
+	await hud.say_aloud("i am here", 0.3)
+	await create_timer(1.0).timeout
+	told.call("out loud, and into the panel", [["you", "i am here", 0.0]])
+	hud.pull_up("i am still here", 0.5)
+	await frames(3)
+	told.call("not said yet", [])
+	hud.pull_up("", 0.0)
+
+	# what you pick
+	later(0.5, func() -> void: hud.pick(1))
+	await hud.reply(["yes", "no"])
+	told.call("a reply", [["you", "no", 0.0]])
+	later(0.5, func() -> void: hud.pick(0))
+	await hud.pick_line("", PackedStringArray(["one", "two"]), 5.0)
+	told.call("an answer", [["you", "one", 0.0]])
+	later(0.5, func() -> void: hud.pick(0))
+	await hud.say_back("and you")
+	told.call("said back", [["you", "and you", 0.0]])
+	later(0.5, func() -> void: hud.pick(1))
+	await hud.pick_line("a note", PackedStringArray(["one", "two"]))
+	later(0.5, func() -> void: hud.pick(0))
+	await hud.choose("This.", "That.")
+	later(0.5, func() -> void: hud.pick(0))
+	await hud.box_until_said(["This.", null, "That."], 0.0, Callable())
+	hud.reply(["yes", "no"])
+	await create_timer(0.5).timeout
+	hud.cancel_choice()
+	await frames(3)
+	told.call("only options", [])
+	later(0.5, func() -> void: hud.pick(2))
+	await hud.one_key("who is that")
+	await create_timer(1.2).timeout
+	told.call("key 3", [["you", "who is that", 0.0]])
+	await create_timer(0.5).timeout
+	told.call("key 3, gone", [["you"]])
+	await hud.one_key("who is that", 0.5)
+	told.call("key 3, not pressed", [])
+
+	# next door's
+	hud.neighbour_say("Are you there")
+	hud.neighbour_say("I can hear you")
+	await frames(3)
+	told.call("the second one waits", [["next", "are you there", 0.0]])
+	await create_timer(1.5).timeout
+	told.call("and comes", [["next", "i can hear you", 0.0]])
+	hud.neighbour_say("")
+	told.call("gone while it is being said", [["next"]])
+	hud.neighbour_say("and now")
+	await create_timer(2.0).timeout
+	hud.neighbour_say("")
+	told.call("gone when it has been said", [["next", "and now", 0.0]])
+	hud.neighbour_say("one", 0.5)
+	hud.neighbour_say("two", 0.5)
+	await create_timer(0.8).timeout
+	hud._fade_line(hud._door_lines.pop_front())
+	await frames(3)
+	told.call("only the older one goes", [["next", "one", 0.0], ["next", "two", 0.0]])
+	hud.neighbour_say("")
+	heard.clear()
+	hud.neighbour_say("wait")
+	hud.neighbour_say("never said")
+	await frames(3)
+	hud.neighbour_say("")
+	await create_timer(1.5).timeout
+	told.call("gone at once", [["next", "wait", 0.0], ["next"]])
+	hud.neighbour_say("goodbye")
+	await create_timer(1.0).timeout
+	await hud.neighbour_unsay(0.6)
+	told.call("it loses its letters", [["next", "goodbye", 0.0], ["next"]])
+	await hud.next_aloud("Hello", 1.5)
+	await hud.next_aloud("Hello again", 0.4, "past")
+	told.call("out loud", [["next", "Hello", 0.0], ["next", "Hello again", 0.0], ["next"]])
+	hud.neighbour_say("small")
+	await create_timer(0.3).timeout
+	hud.next_aloud("Large")
+	await create_timer(0.5).timeout
+	told.call("out loud after a small one", [["next", "small", 0.0], ["next", "Large", 0.0]])
+	hud.neighbour_say("")
+	heard.clear()
+	await hud.trace_other("lab 1", "it was me")
+	told.call("in the panel", [["next", "it was me", snappedf(9 / 26.0, 0.01)]])
+
+	# cut in the middle
+	hud.word(said)
+	hud.neighbour_say("no")
+	await create_timer(0.2).timeout
+	hud.cut("black")
+	await create_timer(1.0).timeout
+	if heard.size() == 4 and heard[2] == ["next"]:
+		heard.append(heard.pop_at(2))            # which of the two is told first does not matter
+	told.call("cut", [["you", said, long], ["next", "no", 0.0], ["you"], ["next"]])
+	hud.cut("")
+	hud.neighbour_say("still here")
+	await create_timer(1.2).timeout
+	hud.fade_black(1.0, 0.04)
+	told.call("black", [["next", "still here", 0.0], ["next"]])
+	hud.fade_black(0.0, 0.0)
+	hud.neighbour_say("")
+
+	# and nobody else
+	hud.trace_add("— gap 2.0 s —", "note", "gap")
+	hud.trace_add("an old one", "ok", "recovered")
+	hud.hint("a hint", 0.2)
+	hud.prompt("a prompt")
+	hud.camera_label("a label")
+	hud.set_warm_word("we")
+	hud.set_status("a status")
+	hud.operator("Begin.")
+	hud.overheard("a", "one of them", 0.2)
+	hud.spoken("b", "one of them", 0.2)
+	hud.echo("another one", 0.2)
+	hud.trace_leak("not yet", 3)
+	hud.black_card("a card", 0.2)
+	await create_timer(4.0).timeout
+	told.call("nobody else", [])
+	hud.reset()
+	told.call("reset", [])
+	hud.talk_begins.disconnect(begins)
+	hud.talk_ends.disconnect(ends)
 
 
 func cards() -> void:

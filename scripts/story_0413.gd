@@ -1113,6 +1113,7 @@ func _name_the_dead() -> void:
 
 func _waking() -> void:
 	scene = "waking"
+	sfx.talk_allowed(false)                      # nobody has a voice yet. The first one is 1.18
 	player.can_look = false
 	player.can_move = false
 	await wait(2.2)
@@ -1158,6 +1159,7 @@ func _waking() -> void:
 	sfx.swell(1.0)
 	_pulse(true)
 	await say("1.17", 2.2)
+	sfx.talk_allowed(true)
 	await say("1.18")
 	await say("1.19")
 	player.can_move = true

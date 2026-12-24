@@ -16,6 +16,7 @@ var tag := ""
 
 
 func _initialize() -> void:
+	process_frame.connect(func() -> void: root.position = Vector2i(6000, 6000), CONNECT_ONE_SHOT)      # --position alone leaves a third of the window on the screen
 	go()
 
 
@@ -164,7 +165,7 @@ func back() -> void:
 		var label: Label = line.label
 		var a: float = label.modulate.a * hud._door.modulate.a if label.visible else 0.0
 		var its := figure()
-		var seen: bool = its.has_area() and Rect2(0, 0, 1280, 720).grow(-20.0).has_point(Vector2(its.get_center().x, its.position.y))
+		var seen: bool = its.has_area() and Rect2(Vector2.ZERO, hud._hud.size).grow(-20.0).has_point(Vector2(its.get_center().x, its.position.y))
 		var box := Rect2(label.global_position, label.get_minimum_size())
 		if t > 0.5 and hud._t < hud._door_until:
 			if a < 0.9 or lettered(box) < 0.004:
@@ -197,7 +198,7 @@ func back() -> void:
 ## In the picture as it is drawn: how much of that part is as bright and as yellow as its letters.
 func lettered(box: Rect2) -> float:
 	var image := root.get_texture().get_image()
-	var k := image.get_size().x / 1280.0
+	var k: float = image.get_size().x / hud._hud.size.x
 	var part := image.get_region(Rect2i(Rect2(box.position * k, box.size * k)).intersection(Rect2i(Vector2i.ZERO, image.get_size())))
 	var many := 0
 	for y in range(0, part.get_height(), 2):
@@ -220,7 +221,7 @@ func hinted() -> void:
 		if n % 15 != 0:
 			continue
 		var image := root.get_texture().get_image()
-		var k := image.get_size().x / 1280.0
+		var k: float = image.get_size().x / hud._hud.size.x
 		var box: Rect2 = hud._hint_rect()
 		var part := image.get_region(Rect2i(Rect2(box.position * k, box.size * k)))
 		var all := []

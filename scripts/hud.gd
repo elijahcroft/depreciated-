@@ -27,6 +27,13 @@ extends CanvasLayer
 
 signal gap_lit(index: int)         # gaps_light(): this gap has lit up, 0 is the first
 signal placed                      # every frame, when everything is where it is drawn: words_over_world()
+signal pause_continue              # the pause card: on with it,
+signal pause_set(what: String, value: float)     # a slider has moved: "sound" 0 to 1, or "mouse" 0.25 to 3,
+signal pause_quit                  # and out of the game
+## A line of yours ("you") or of next door's ("next") begins to appear, for the sound of it. seconds: how long
+## its letters take, 0 if it comes up whole. Once for each line: not again when it goes on into the panel.
+signal talk_begins(who: String, text: String, seconds: float)
+signal talk_ends(who: String)      # that line was hurried, or is gone, while it was still being said: _talk_off()
 signal _tick
 signal _card_closed
 
@@ -85,6 +92,8 @@ const READER_LEFT := 90.0
 const READER_STEP := 62.0
 const HAND_SIZE := 16            # a note somebody wrote, rather than one the log made
 const NEXT_GAP := 0.9            # a line is never up for less than this before the next
+const SAID_FOR := 1.9            # a line of yours or next door's is being said for so long,
+const SAID_AFTER := 0.7          # or until so long after its last letter
 const REPLY_WIDTH := 372.0       # the small choice for answering next door
 const TELL_WIDTH := 460.0        # the same for reply(), whose lines are longer
 const KEEP := "keep it under"    # what key 3 is called before it has a name
@@ -113,6 +122,10 @@ const PLACE_OUT := 0.1           # how long that going out takes
 const PLACE_CALM := 60.0         # out of view they do not come up again where that place still moves faster than this
 const OFF_GAP := 14.0            # words_keep_off(): so much further than PLACE_CLEAR from next door itself,
 const OFF_TOP := 22.0            # there they may go nearer to the upper edge than PLACE_EDGE: they belong over its head
+const HANG_UP := 42.0            # hanging below what there is to answer, they are pushed up by no more than this;
+const HANG_LOW := 22.0           # rather nearer to the lower edge, down to here.
+const HANG_ONE := Vector2(20.0, 23.0)      # One line by itself is clear of it until you look up so many degrees,
+const HANG_OVER := Vector2(30.0, 36.0)     # and from here on the answers are at the lower edge themselves
 const OFF_DARK := Vector2(62.0, 50.0)      # and the dark round its words then reaches only so far
 const CALL_WIDTH := 760.0
 const PAST_FOR := 0.9            # next_aloud(.., "past"): how long it takes from behind you to where you read it,
@@ -130,6 +143,10 @@ const REPLY_LOW := 34.0          # reply_low(): how much lower the box stands
 const CLEAR_ROOM := 240.0        # keep_clear(): with less than this above it, next door's words go below it
 const CLEAR_DARK := 44.0         # and so much further away, or the dark round them would lie on it
 const TITLE_UP := 0.6            # the last title: how long it takes to be there
+const PAUSE_ROW := 42.0          # the pause card: from one line to the next,
+const PAUSE_LINE := Vector2(150.0, 260.0)  # where a slider begins, and how long it is
+const PAUSE_STEP := 0.05         # so much of it for one press of an arrow key
+const PAUSE_MOUSE := Vector3(0.25, 1.0, 3.0)     # the speed at its beginning, in the middle and at its end
 const WHERE_SIZE := Vector2(150.0, 28.0)
 const OTHER_SIZE := 32           # someone else's line in your trace
 const OTHER_LINE := 40.0
@@ -322,12 +339,22 @@ var _place_cut := false              # their place is suddenly somewhere else: n
 var _place_out := false              # so they are going out where they are
 var _place_kept := false             # out of view, and you are turning: still where they were, wherever the row goes
 var _hangs := false                  # what is said goes down from that point, not up from it: neighbour_from()
+var _hang_many := false              # there is more than one line, or there was, and what is left of them stays as low
+var _hang_tilt := 0.0                # how many degrees you look up
+var _hang_low := INF                 # waiting in a corner, they are not this low because you look up: as if at the side
 var _place_aim := Vector2.ZERO       # where they would have to be for the row, whether they are or not
 var _turning := -1.0                 # you are turning to one side: until then
 var _turn_from := Vector2.ZERO       # which way you faced, and when
 var _place_lit := 1.0                # they had to step aside: 0, and up again where they are now
 var _call_label: Label               # next door, out loud
 var _call_token := 0
+var _saying := {}                  # who: the line that is being said, as _talk() gave it back
+var _word_talk := {}               # and the last one in each place a line can stand in
+var _under_talk := {}
+var _aloud_talk := {}
+var _call_talk := {}
+var _other_talk := {}
+var _key_talk := {}
 var _past := -1.0                    # when it set out from behind you; below 0 it did not
 var _past_way := Vector3.ZERO        # and which way from your eyes it stops
 var _past_was := false               # what _place_on goes back to after it
@@ -537,6 +564,10 @@ var _card_credit: Label
 var _card_button: Button
 var _card_open := false
 var _paused: Control
+var _pause_rows: Array[Dictionary] = []      # root, label, what it sets or "", at: how far along its line, 0 to 1
+var _pause_drag := -1            # the slider that you hold,
+var _pause_down := -1            # or the word that you have pressed and not let go
+var _pause_since := -1           # the frame it opened in
 var _black_card: Control
 var _black_label: Label
 var _black_token := 0
@@ -617,6 +648,7 @@ func _process(delta: float) -> void:
 
 
 func reset() -> void:
+	_talk_stop()
 	_cuts += 1
 	_let_go(_waits)
 	_let_go(_card_waits)
@@ -703,6 +735,35 @@ func reset() -> void:
 	_apply_view()
 
 
+# ---------- the sound of it ----------
+
+## A line begins to appear, and with it the voice of whoever says it: what they said before is not said any more.
+## before: the line that stood there, for when nothing comes in its place. What is given back is for _talk_off().
+func _talk(who: String, text: String, seconds: float, before := {}) -> Dictionary:
+	if text.strip_edges().is_empty():
+		_talk_off(before)
+		return {}
+	var one := {"who": who, "there": _t + seconds, "until": _t + maxf(SAID_FOR, seconds + SAID_AFTER)}
+	_saying[who] = one
+	talk_begins.emit(who, text, seconds)
+	return one
+
+
+## It has been hurried or is gone. That is only told while it is being said, and not if they are saying something
+## else by now. With `gone` false it stays where it is, and only its letters are all there at once.
+func _talk_off(one: Dictionary, gone := true) -> void:
+	if one.is_empty() or not is_same(one, _saying.get(one.who)) or _t >= (one.until if gone else one.there):
+		return
+	_saying.erase(one.who)
+	talk_ends.emit(one.who)
+
+
+## Nothing that is being said can be seen any more.
+func _talk_stop() -> void:
+	for one: Dictionary in _saying.values():
+		_talk_off(one)
+
+
 # ---------- your thoughts ----------
 
 ## A thought put into words. hold < 0 picks a length that suits the text.
@@ -726,6 +787,7 @@ func word(text: String, hold: float = -1.0, keep: bool = false, planted: bool = 
 	_word_label.visible_characters = 0
 	_set_alpha(_thought, 1.0)
 	_make_room()
+	_word_talk = _talk("you", text, text.length() / cps, _word_talk)
 
 	var start := _t
 	var end := start + text.length() / cps + hold
@@ -746,6 +808,7 @@ func word(text: String, hold: float = -1.0, keep: bool = false, planted: bool = 
 	_type_row(row, -1)
 	if _word_skip:
 		_word_skip = false
+		_talk_off(_word_talk)
 		await _wait(0.2)
 		if token != _word_token:
 			return
@@ -753,6 +816,8 @@ func word(text: String, hold: float = -1.0, keep: bool = false, planted: bool = 
 		return
 	_fade(_thought, 0.0, 0.35)
 	await _wait(0.35)
+	if token == _word_token and not _captured():      # otherwise it stays in the panel
+		_talk_off(_word_talk)
 
 
 ## A free thought written over exactly `seconds`, so that something else can write it at the
@@ -775,6 +840,7 @@ func _show_ghost() -> void:
 
 func hide_thought() -> void:
 	_word_token += 1
+	_talk_off(_word_talk, not _captured())
 	_spot = {}
 	_fade(_thought, 0.0, 0.35)
 
@@ -807,14 +873,19 @@ func under(text: String, hold: float = -1.0, strength: float = 1.0) -> void:
 	_under_label.offset_right = dx
 	_set_alpha(_under_label, 0.0)
 	_fade(_under_label, 0.82 * clampf(strength, 0.0, 1.0), 0.45)
+	_under_talk = _talk("you", text, 0.0, _under_talk)
 	var end := _t + hold
 	while _t < end and not _under_skip:
 		await _tick
 		if token != _under_token:
 			return
-	_under_skip = false
+	if _under_skip:
+		_under_skip = false
+		_talk_off(_under_talk)
 	_fade(_under_label, 0.0, 0.45)
 	await _wait(0.45)
+	if token == _under_token:
+		_talk_off(_under_talk)
 
 
 ## Where it is now.
@@ -883,6 +954,7 @@ func echo(text: String, hold: float = -1.0) -> void:
 func scramble_thought(to: String, seconds: float = 1.2) -> void:
 	_word_token += 1
 	var token := _word_token
+	_talk_off(_word_talk)
 	_set_alpha(_ghost, 0.0)
 	var from := _word_label.text if _thought.modulate.a > 0.0 else ""
 	_set_alpha(_thought, 1.0)
@@ -1028,6 +1100,9 @@ func trace_show() -> void:
 
 
 func trace_clear() -> void:
+	_talk_off(_other_talk)
+	if _captured():
+		_talk_off(_word_talk)
 	for item in _trace_items:
 		item.root.queue_free()
 	_trace_items.clear()
@@ -1165,6 +1240,7 @@ func trace_other(who: String, text: String) -> void:
 	_spot = row
 	_spot_until = _t + 6.0
 	_other_at = _t
+	_other_talk = _talk("next", text, text.length() / 26.0, _other_talk)
 	var start := _t
 	var total: int = item.text.text.length()
 	var cuts := _cuts
@@ -1479,6 +1555,7 @@ func neighbour_unsay(seconds: float = 2.0) -> void:
 	if not _on_screen(label):
 		return
 	line.left = 0.0
+	_talk_off(line.talk)
 	letters.queue_free()
 	label.visible_characters = 0
 	_door_until = _t
@@ -1538,6 +1615,7 @@ func _push_door(text: String, mine := false, even := false) -> void:
 	var stays := _hangs and _place_on and _place_set and not _door_lines.is_empty()
 	var low := _place_from(_stand).y if stays else 0.0
 	while _door_lines.size() >= NEXT_MAX:
+		_talk_off(_door_lines[0].talk)
 		_discard(_door_lines.pop_front().label)
 	var label := _label(_serif_italic if mine else _serif, NEXT_SIZE, WIRE if mine else _door_color(), 9)
 	label.label_settings.outline_color.a = 0.85
@@ -1546,6 +1624,7 @@ func _push_door(text: String, mine := false, even := false) -> void:
 	var line := {"label": label, "raw": text, "w": 0.0, "h": 0.0, "t": _t, "up": 0.0, "mine": mine, "even": even}
 	_dress(line)
 	_door_lines.append(line)
+	line.talk = _talk("you" if mine else "next", text, 0.0)
 	if stays:
 		# what was said before stays where it is on the wall, and this comes under it
 		var more := _place_from(_stand).y - low
@@ -1575,7 +1654,9 @@ func _clear_door() -> void:
 	_door_until = 0.0
 	_door_read = 0.0
 	_door_light = 0.0
+	_talk_off(_call_talk)
 	for line in _door_lines:
+		_talk_off(line.talk)
 		_discard(line.label)
 	_door_lines.clear()
 	for line in _door_gone:
@@ -1600,7 +1681,9 @@ func next_aloud(text: String, hold: float = -1.0, how: String = "") -> void:
 	var token := _call_token
 	if hold < 0.0:
 		hold = 1.8 + 0.06 * text.length()
+	_call_talk = _talk("next", text, 0.0, _call_talk)
 	for line in _door_lines:
+		_talk_off(line.talk)
 		_discard(line.label)
 	_door_lines.clear()
 	_call_label.text = _wrap(text, _serif, ALOUD_SIZE, minf(CALL_WIDTH, _hud.size.x - PLACE_EDGE * 2.0), true)
@@ -1635,6 +1718,7 @@ func next_aloud(text: String, hold: float = -1.0, how: String = "") -> void:
 		await _tick
 		if token != _call_token:
 			return
+	_talk_off(_call_talk)
 	_calling = false
 	_past_end()
 
@@ -1703,6 +1787,7 @@ func neighbour_from(camera: Camera3D, at: Vector3, hangs := false) -> void:
 		at = eye + _past_way * 8.0
 		hangs = false
 	var tilt := asin(clampf(view.y, -1.0, 1.0))
+	_hang_tilt = rad_to_deg(tilt)
 	var flat := Vector2(at.x - eye.x, at.z - eye.z)
 	var slope := (at.y - eye.y) / maxf(flat.length(), 0.3)
 	var to := camera.global_transform.affine_inverse() * at
@@ -1721,6 +1806,7 @@ func neighbour_from(camera: Camera3D, at: Vector3, hangs := false) -> void:
 		_turning = _t + 0.15
 	_turn_from = facing
 	_stand_side = _stand_edge(IN_VIEW if first or apart else was, to.z < -0.01, point, Vector2(view.x, view.z).angle_to(flat), tilt)
+	_hang_low = INF if _stand_side == IN_VIEW or (x >= 0.0 and x <= size.x) else _stand_waiting(LEFT if x < 0.0 else RIGHT, tilt, slope, x, far).y
 	if first or apart:                       # said just now, or they or you are somewhere else
 		_place_cut = not first
 		_stand_left = 0.0
@@ -1912,6 +1998,7 @@ func _step_door(delta: float) -> void:
 			line.label.modulate.a = lerpf(line.label.modulate.a, [1.0, 0.62, 0.36][older], 1.0 - exp(-delta * 5.0))
 	if leaving and not _door_lines.is_empty() and _door_lines.all(func(l: Dictionary) -> bool: return l.label.modulate.a <= 0.0):
 		for line in _door_lines:
+			_talk_off(line.talk)
 			_discard(line.label)
 		_door_lines.clear()
 	if _is_placed():
@@ -1999,7 +2086,7 @@ func _place_from(spot: Vector2) -> Vector2:
 	var all := _place_block()
 	var head := _place_head()
 	var lo := Vector2(PLACE_EDGE, _place_top() + all.y)
-	var hi := Vector2(_hud.size.x - PLACE_EDGE - all.x, _hud.size.y - PLACE_EDGE)
+	var hi := Vector2(_hud.size.x - PLACE_EDGE - all.x, _place_floor(spot))
 	return (spot + Vector2(-head.x * 0.5, _place_under())).clamp(lo, hi) if _place_on else Vector2(lo.x, hi.y)
 
 
@@ -2007,10 +2094,26 @@ func _place_top() -> float:
 	return lerpf(PLACE_EDGE, OFF_TOP, _near)
 
 
+## How low they may go. When you look up, the wall goes down, and what there is to answer comes down over them.
+func _place_floor(spot: Vector2) -> float:
+	var low := _hud.size.y - PLACE_EDGE
+	if not _hanging():
+		return low
+	var need := clampf(minf(spot.y, _hang_low) + _place_under() - HANG_UP, low, _hud.size.y - HANG_LOW)
+	need = lerpf(need, low, smoothstep(HANG_OVER.x, HANG_OVER.y, _hang_tilt))
+	return need if _hang_many else lerpf(low, need, smoothstep(HANG_ONE.x, HANG_ONE.y, _hang_tilt))
+
+
+## The first line is right below what there is to answer, and nothing else says where they have to be.
+func _hanging() -> bool:
+	return _hangs and _place_on and not _calling and not _clear.has_area()
+
+
 ## Their place moves with the wall when you turn, and so do they, in the same frame and as fast.
 ## Something else in the way is what they go round, and that is the only thing that takes time: if it
 ## is not just a little way they go out, and come up again on the other side of it.
 func _step_place(delta: float) -> void:
+	_hang_many = _door_lines.size() > 1 or (_hang_many and not _door_lines.is_empty())
 	var size := _place_block()
 	if size == Vector2.ZERO:
 		_place_set = false
@@ -2022,7 +2125,7 @@ func _step_place(delta: float) -> void:
 	# everything here is about one point, the lower left corner of all of it. The other words are
 	# grown by its size, and then that point only has to stay outside them
 	var lo := Vector2(PLACE_EDGE, _place_top() + size.y)
-	var hi := Vector2(_hud.size.x - PLACE_EDGE - size.x, _hud.size.y - PLACE_EDGE)
+	var hi := Vector2(_hud.size.x - PLACE_EDGE - size.x, _place_floor(_stand))
 	var closed: Array[Rect2] = []
 	for r in _others():
 		closed.append(_place_apart(r, size))
@@ -2039,6 +2142,11 @@ func _step_place(delta: float) -> void:
 	if _off_all.has_area() and not _calling and _door_lines.size() > 1 and _stand_side == IN_VIEW \
 			and _off_all.position.y - OFF_GAP - PLACE_CLEAR - size.y < _place_top() \
 			and not _is_open(want, [_place_apart(_off_all.grow(OFF_GAP), size)] as Array[Rect2]):
+		_fade_line(_door_lines.pop_front())
+		_step_place(delta)
+		return
+	# the same at the lower edge
+	if _hanging() and _door_lines.size() > 1 and minf(_stand.y, _hang_low) + _place_under() - HANG_UP > _hud.size.y - HANG_LOW:
 		_fade_line(_door_lines.pop_front())
 		_step_place(delta)
 		return
@@ -2135,6 +2243,7 @@ func _step_place(delta: float) -> void:
 
 ## It fades, and until then it stays above the others.
 func _fade_line(line: Dictionary) -> void:
+	_talk_off(line.talk)
 	_door_gone.append(line)
 	_fade(line.label, 0.0, 0.25)
 	line.label.get_meta("tw").tween_callback(func() -> void:
@@ -2763,6 +2872,7 @@ func say_aloud(text: String, hold: float = -1.0, note: String = "ok", rise: floa
 		_aloud_path = Rect2(_hud.size * Vector2(0.5, stands) - box * 0.5, box).merge(Rect2(_log_clip.global_position, Vector2(box.x * 0.5, PANEL_LINE * _plines)))
 	_step_middle()
 	_make_room()
+	_aloud_talk = _talk("you", text, 0.0, _aloud_talk)
 	var start := _t
 	while true:
 		var p := clampf((_t - start) / maxf(rise, 0.01), 0.0, 1.0)
@@ -2816,6 +2926,8 @@ func say_aloud(text: String, hold: float = -1.0, note: String = "ok", rise: floa
 		else:
 			_aloud_label.modulate.a = 1.0 - q
 	_set_alpha(_aloud, 0.0)
+	if not _captured():
+		_talk_off(_aloud_talk)
 	_aloud_landed(row, into, text)
 	return id
 
@@ -4410,6 +4522,7 @@ func one_key(text: String, limit: float = 0.0) -> bool:
 	if _choice_panel.visible:
 		_set_alpha(_choice_panel, 0.0)           # a box on its way out does not stay behind it
 		_choice_panel.visible = false
+	_talk_off(_key_talk)
 	var mine := {"said": null}
 	_key = mine
 	var color := _key_color(INK)
@@ -4439,10 +4552,13 @@ func _key_end(said: bool) -> void:
 	_key.said = said
 	_key = {}
 	_key_until = _t + KEY_SAID if said else 0.0
+	if said:
+		_key_talk = _talk("you", _key_words.text, 0.0)
 
 
 ## Gone from this frame on.
 func _key_gone() -> void:
+	_talk_off(_key_talk)
 	_key_shown = 0.0
 	_key_until = 0.0
 	_key_line.visible = false
@@ -4475,6 +4591,7 @@ func _step_key(delta: float) -> void:
 	_key_shown = move_toward(_key_shown, 1.0 if there else 0.0, delta / (0.35 if there else 0.5))
 	_key_line.visible = _key_shown > 0.0 or there
 	if not _key_line.visible:
+		_talk_off(_key_talk)
 		return
 	var lo := Vector2(PLACE_EDGE, _hud.size.y * 0.5 + _key_size.y)
 	var hi := Vector2(_hud.size.x - PLACE_EDGE - _key_size.x, _hud.size.y - KEY_EDGE)
@@ -4683,6 +4800,7 @@ func _glow_dot(at: Vector2, strength: float, color: Color) -> void:
 ## at rest, unless set_chrome(false, 0.0) is called with it. So do third_key(), the flags, the
 ## status line and neighbour_at(). Whatever was being waited for returns.
 func cut(to: String) -> void:
+	_talk_stop()
 	_cuts += 1
 	_let_go(_waits)
 	_word_token += 1
@@ -4821,6 +4939,8 @@ func set_glitch(amount: float) -> void:
 
 
 func _fade_overlay(rect: ColorRect, to: float, seconds: float) -> void:
+	if to >= 1.0 and seconds < 0.3 and not _over:      # a cut, and not a fade
+		_talk_stop()
 	rect.visible = true
 	_fade(rect, to, seconds, to <= 0.0)
 
@@ -4929,6 +5049,7 @@ func end_title(title: String, button: String, again_after: float = 15.0,
 	for part: Control in _card_box.get_children():
 		_set_alpha(part, 0.0)
 	_card.visible = true
+	_talk_stop()
 	_set_alpha(_card, 1.0)
 	_fade(_card_title, 1.0, TITLE_UP)
 	await _wait(TITLE_UP, true)
@@ -4964,6 +5085,7 @@ func black_card(text: String, seconds: float) -> void:
 	_black_label.label_settings.font_size = size
 	_black_label.text = text
 	_black_card.visible = true
+	_talk_stop()
 	var end := _t + seconds
 	while _t < end:
 		await _tick
@@ -5017,8 +5139,116 @@ func _on_card_button() -> void:
 	_card_closed.emit()
 
 
-func set_paused_card(on: bool) -> void:
+## The pause card: go on, two sliders, and out. It only asks: pause_continue, pause_set and pause_quit say what
+## you did, and it stays until it is told to go. values: where the sliders stand, {"sound": 0 to 1, "mouse": 0.25
+## to 3}; one that is not in there stays where it was. It needs the mouse to be visible, and it reads the arrows,
+## Enter and Esc itself, for as long as nothing else has the focus.
+func set_paused_card(on: bool, values := {}) -> void:
+	for row in _pause_rows:
+		if values.has(row.what):
+			row.at = _pause_at(row.what, values[row.what])
+			row.root.queue_redraw()
+	if on == _paused.visible:
+		return
 	_paused.visible = on
+	_pause_drag = -1
+	_pause_down = -1
+	if on:
+		_pause_since = Engine.get_process_frames()
+		_pause_rows[0].root.grab_focus()
+
+
+## Half of the line for slower than usual and half for faster, and each step feels as large as the last one.
+func _pause_at(what: String, value: float) -> float:
+	if what == "sound":
+		return clampf(value, 0.0, 1.0)
+	var low := PAUSE_MOUSE.y / PAUSE_MOUSE.x
+	var high := PAUSE_MOUSE.z / PAUSE_MOUSE.y
+	value = clampf(value, PAUSE_MOUSE.x, PAUSE_MOUSE.z) / PAUSE_MOUSE.y
+	return 0.5 + 0.5 * (log(value) / log(low) if value < 1.0 else log(value) / log(high))
+
+
+func _pause_value(row: Dictionary) -> float:
+	if row.what == "sound":
+		return snappedf(row.at, 0.01)
+	var side: float = row.at * 2.0 - 1.0
+	return snappedf(PAUSE_MOUSE.y * (pow(PAUSE_MOUSE.y / PAUSE_MOUSE.x, side) if side < 0.0 else pow(PAUSE_MOUSE.z / PAUSE_MOUSE.y, side)), 0.01)
+
+
+func _pause_move(row: Dictionary, at: float) -> void:
+	var was := _pause_value(row)
+	row.at = clampf(at, 0.0, 1.0)
+	row.root.queue_redraw()
+	if _pause_value(row) != was:
+		pause_set.emit(row.what, _pause_value(row))
+
+
+func _pause_do(index: int) -> void:
+	if index == 0:
+		pause_continue.emit()
+	elif index == _pause_rows.size() - 1:
+		pause_quit.emit()
+
+
+func _on_pause_row(event: InputEvent, index: int) -> void:
+	var row := _pause_rows[index]
+	var root: Control = row.root
+	if Engine.get_process_frames() == _pause_since:      # the Esc that opened it does not close it
+		return
+	if event is InputEventMouse:
+		var along: float = (event.position.x - PAUSE_LINE.x) / PAUSE_LINE.y
+		if absf(along - 0.5) < 0.02 and row.what == "mouse":
+			along = 0.5
+		if event is InputEventMouseMotion:
+			if not event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+				_pause_drag = -1                     # let go somewhere else, in another window
+			if _pause_drag == index:
+				_pause_move(row, along)
+			elif _pause_drag < 0 and event.relative != Vector2.ZERO:
+				root.grab_focus()
+		elif event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+			root.grab_focus()
+			if row.what == "":
+				_pause_down = index
+			elif event.position.x > PAUSE_LINE.x - 12.0:
+				_pause_drag = index
+				_pause_move(row, along)
+		elif event.button_index == MOUSE_BUTTON_LEFT:
+			var done := _pause_down == index and Rect2(Vector2.ZERO, root.size).has_point(event.position)
+			_pause_drag = -1
+			_pause_down = -1
+			if done:
+				_pause_do(index)
+	elif event.is_action_pressed("ui_up") or event.is_action_pressed("ui_down"):
+		_pause_rows[clampi(index + (1 if event.is_action("ui_down") else -1), 0, _pause_rows.size() - 1)].root.grab_focus()
+	elif event.is_action_pressed("ui_left", true) or event.is_action_pressed("ui_right", true):
+		if row.what != "":
+			_pause_move(row, snappedf(row.at, PAUSE_STEP) + (PAUSE_STEP if event.is_action("ui_right") else -PAUSE_STEP))
+	elif event.is_action_pressed("ui_accept"):
+		_pause_do(index)
+	elif event.is_action_pressed("ui_cancel"):
+		pause_continue.emit()
+	else:
+		return
+	root.accept_event()
+
+
+func _draw_pause_row(index: int) -> void:
+	var row := _pause_rows[index]
+	var root: Control = row.root
+	var here := root.has_focus()
+	row.label.label_settings.font_color = INK if here else Color(WIRE, 0.72)
+	var y := roundf(PAUSE_ROW * 0.5) + 1.0
+	if here:
+		root.draw_circle(Vector2(-17.0, y), 2.5, WIRE, true, -1.0, true)
+	if row.what == "":
+		return
+	var at: float = PAUSE_LINE.x + PAUSE_LINE.y * row.at
+	root.draw_rect(Rect2(PAUSE_LINE.x, y - 0.5, PAUSE_LINE.y, 1.0), Color(WIRE_DIM, 0.9))
+	if row.what == "mouse":
+		root.draw_rect(Rect2(PAUSE_LINE.x + PAUSE_LINE.y * 0.5 - 0.5, y - 5.0, 1.0, 10.0), Color(WIRE_DIM, 0.9))
+	root.draw_rect(Rect2(PAUSE_LINE.x, y - 1.0, at - PAUSE_LINE.x, 2.0), Color(WIRE, 1.0 if here else 0.72))
+	root.draw_circle(Vector2(at, y), 6.0, INK if here else WIRE.lerp(WIRE_DIM, 0.4), true, -1.0, true)
 
 
 # ---------- text helpers ----------
@@ -5825,12 +6055,40 @@ func _place_light(rect: Control, radius: float) -> void:
 func _build_paused() -> void:
 	_paused = _card_shell(0.78)
 	_paused.z_index = 4
+	_paused.mouse_filter = Control.MOUSE_FILTER_STOP
+	# what is written in the world stands behind it, and its lines look like the sliders
+	var dark := _loose_halo(_paused)
+	_anchor(dark, 0.0, 0.5, 0.0, 0.5)
+	dark.offset_left = -60.0
+	dark.offset_right = 700.0
+	dark.offset_top = -235.0
+	dark.offset_bottom = 235.0
+	dark.material.set_shader_parameter("box", Vector2(760.0, 470.0))
+	dark.material.set_shader_parameter("soft", 120.0)
 	var box := _card_column(_paused)
 	box.offset_left = 115
 	box.offset_right = 115
 	var title := _label(_serif_title, 60, INK)
 	title.text = "Paused"
 	box.add_child(title)
-	var body := _label(_serif_italic, 22, WIRE)
-	body.text = "Click to continue."
-	box.add_child(body)
+	var rows := VBoxContainer.new()
+	rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rows.add_theme_constant_override("separation", 0)
+	box.add_child(rows)
+	for one: Array in [["Continue", ""], ["Sound", "sound"], ["Mouse speed", "mouse"], ["Quit", ""]]:
+		var root := Control.new()
+		root.focus_mode = Control.FOCUS_ALL
+		root.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		root.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		rows.add_child(root)
+		var label := _label(_serif_italic, 22, WIRE)
+		label.text = one[0]
+		root.add_child(label)
+		var words := label.get_minimum_size()
+		label.position.y = roundf((PAUSE_ROW - words.y) * 0.5)
+		root.custom_minimum_size = Vector2(words.x + 20.0 if one[1] == "" else PAUSE_LINE.x + PAUSE_LINE.y + 12.0, PAUSE_ROW)
+		root.draw.connect(_draw_pause_row.bind(_pause_rows.size()))
+		root.gui_input.connect(_on_pause_row.bind(_pause_rows.size()))
+		root.focus_entered.connect(root.queue_redraw)
+		root.focus_exited.connect(root.queue_redraw)
+		_pause_rows.append({"root": root, "label": label, "what": one[1], "at": _pause_at(one[1], 1.0)})

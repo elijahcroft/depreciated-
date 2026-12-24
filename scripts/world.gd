@@ -1857,6 +1857,8 @@ class TypedLabel extends Node3D:
 	const MAX_WIDTH := 3.1
 	const CPS := 30.0
 	const LINE_PAUSE := 0.5
+	const LONGEST := 24            # letters. Where a box can open beside it, the end of a longer line would be under the box
+	const ASIDE := 0.2             # metres to the left, so that all of it ends before the box begins
 	const CURSOR := "█"
 
 	var font: Font
@@ -1868,6 +1870,8 @@ class TypedLabel extends Node3D:
 	var dark := COL_VOID
 	var lines := PackedStringArray()
 	var labels: Array[Label3D] = []
+	var beside_box := false    # a last line that is too long goes on in a new row, after its colon
+	var goes_on := -1          # the row that belongs to the one before it: typed without a pause
 	var t := -1.0          # seconds since typing began; below 0 = not started
 	var typing := false    # letters are coming out right now (not between lines)
 
@@ -1890,6 +1894,17 @@ class TypedLabel extends Node3D:
 			tall += s * LINE_STEP
 		var pixel := minf(PIXEL, MAX_WIDTH / widest)
 		var y := tall * 0.5
+		var from := -widest * 0.5
+		# as large as without the break, and it ends as high over what it belongs to: it is the top that goes up
+		goes_on = -1
+		var last := lines[lines.size() - 1]
+		if beside_box and last.length() > LONGEST and ": " in last:
+			var cut := last.find(": ") + 2
+			lines[lines.size() - 1] = last.left(cut)
+			lines.append(last.substr(cut))
+			goes_on = lines.size() - 1
+			from -= ASIDE / pixel
+			y += _size(goes_on) * LINE_STEP
 		for i in lines.size():
 			var l := Label3D.new()
 			l.font = font
@@ -1906,7 +1921,7 @@ class TypedLabel extends Node3D:
 			l.outline_render_priority = layer - 1
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			l.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-			l.offset = Vector2(-widest * 0.5, y)
+			l.offset = Vector2(from, y)
 			y -= _size(i) * LINE_STEP
 			add_child(l)
 			labels.append(l)
@@ -1955,7 +1970,7 @@ class TypedLabel extends Node3D:
 				done = false
 				typing = typing or left >= 0.0
 			_put(i, shown)
-			left -= need + LINE_PAUSE
+			left -= need + (LINE_PAUSE if i + 1 != goes_on else 0.0)
 		if cursor and (not done or fmod(t, 1.06) < 0.53):
 			_put(active, labels[active].text + CURSOR)
 		return done
@@ -2221,6 +2236,7 @@ class CameraRoom extends CanvasLayer:
 	const SCREEN_SIZE := Vector2(1.3, 0.731)
 	const COLUMNS := 40
 	const ROWS := 5
+	const FACE_LAYER := 2                  # the head of the one who looks up
 
 	const PICTURE_SHADER := "
 shader_type canvas_item;
@@ -2387,6 +2403,7 @@ void fragment() {
 	var calm := 0.0                        # the clock everything else runs on, until it stops
 	var snap_from := PackedFloat32Array([0, 0, 0, 0, 0])
 	var eyes: Array[MeshInstance3D] = []
+	var face_light: SpotLight3D
 	var lamp: SpotLight3D
 	var lamps: Array[Light3D] = []
 	var other_chair: Array[Node3D] = []
@@ -2789,16 +2806,26 @@ void fragment() {
 		_side_screen(1, Vector3(0.42, 0.95, -1.22), 0.1)
 
 		reader = _person(Vector3(-0.5, 0, -0.27), -0.3, 0.5, Color("#2a211b"), 0.0)
-		# what a lens in the dark gets back from an eye that is looking straight into it
+		# plain dark eyes, there from the picture where they are on you. Matt: they give off nothing, and nothing shows in them
 		for x: float in [-0.027, 0.027]:
 			var ball := SphereMesh.new()
 			ball.radius = 0.0105
 			ball.height = 0.021
-			var eye := _add(ball, Color.WHITE, reader.head)
-			(eye.material_override as StandardMaterial3D).shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			var eye := _add(ball, Color("#17100d"), reader.head)
+			(eye.material_override as StandardMaterial3D).roughness = 1.0
+			(eye.material_override as StandardMaterial3D).metallic_specular = 0.0
 			eye.position = Vector3(x, 0.013, -0.083)
 			eye.visible = false
 			eyes.append(eye)
+		# in that one picture a little of the lamp is on the side of his face the screen does not reach, or one eye is lost.
+		# On his head and nothing else
+		for n: Node in reader.head.get_children():
+			if n is VisualInstance3D:
+				(n as VisualInstance3D).layers = 1 | FACE_LAYER
+		face_light = _lamp(Color("#e6f1f6"), 0.6, 30.0, Vector3(-0.35, 2.3, 1.0), Vector3(-0.5, 1.2, -0.45), false)
+		face_light.light_cull_mask = FACE_LAYER
+		face_light.light_specular = 0.0
+		face_light.visible = false
 		writer = _person(Vector3(1.0, 0, -1.02), 1.02, 0.93, Color("#33241a"), 1.0)
 		# the other one's, pushed back. She is always standing, so it is only seen when she is not there
 		var spare := Node3D.new()
@@ -3087,6 +3114,7 @@ void fragment() {
 			reader.roll = lerpf(reader.roll, 0.0, k)
 		for e in eyes:
 			e.visible = looking()
+		face_light.visible = looking()
 		var here := reader.root.global_transform.affine_inverse()
 		var tap := func(n: float) -> Vector3: return Vector3(0.02 * sin(t * 2.1 + n), 0.008 * absf(sin(t * 11.0 + n * 2.0)), 0.01 * sin(t * 3.3 + n)) * busy
 		_place(reader, here * (Vector3(-0.52, 0.795, -0.77) + tap.call(0.0)), here * (Vector3(-0.29, 0.795, -0.75) + tap.call(1.7)))
@@ -12784,6 +12812,7 @@ func _make_remain(index: int, at := Vector3.INF) -> Remain:
 	cloud.custom_aabb = AABB(Vector3.ONE * -2.0, Vector3.ONE * 4.0)
 
 	r.label = _make_label(r.pos, COL_REMAIN_BRIGHT, COL_REMAIN.lightened(0.12), false)
+	r.label.beside_box = index < TWELVE
 	if index >= TWELVE and at == Vector3.INF:
 		r.label.position.y = TIGHT_LABEL_Y
 	return r
